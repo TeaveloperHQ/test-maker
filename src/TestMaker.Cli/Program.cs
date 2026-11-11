@@ -22,7 +22,7 @@ const string Usage = """
           학교 문서에서 양식을 학습한다. 첫 파일(보통 학교 양식 파일)에서 스타일·번호·상자 견본을,
           --also로 준 실제 시험지에서 문항 간격 같은 실제 사용 방식을 배운다. 원본 파일은 바꾸지 않는다.
 
-      render <시험.json> [-t 양식폴더] [-o 출력.hwp|.hwpx] [--pdf] [--student-only] [--answers] [--show]
+      render <시험.json> [-t 양식폴더] [-o 출력.hwp|.hwpx] [--pdf] [--student-only] [--answers] [--show] [--password 암호]
           시험지를 만든다. 학생용과 원안지(정답 형광펜)를 함께 만든다.
           -t가 없으면 내장 기본 양식(forms/default).
           --pdf           같은 이름의 PDF도 저장
@@ -94,7 +94,13 @@ static int Check(string path)
 
 static int Render(string path, string[] rest)
 {
-    var opts = Options.Parse(rest, valued: ["-t", "-o"], flags: ["--pdf", "--answers", "--show", "--student-only"]);
+    var opts = Options.Parse(rest, valued: ["-t", "-o", "--password"], flags: ["--pdf", "--answers", "--show", "--student-only"]);
+    var password = opts.Value("--password");
+    if (password is not null && password.Length < HwpSession.MinPasswordLength)
+    {
+        Console.Error.WriteLine($"암호는 {HwpSession.MinPasswordLength}자 이상이어야 합니다.");
+        return 1;
+    }
     var exam = JsonStore.Load<Exam>(path);
     var issues = ExamValidator.Validate(exam);
     foreach (var i in issues) Console.WriteLine(i);
@@ -109,7 +115,7 @@ static int Render(string path, string[] rest)
         return 1;
     }
 
-    var files = FormRendering.Render(exam, formDir, examDir, output, original: !opts.Has("--student-only"), pdf: opts.Has("--pdf"), visible: opts.Has("--show"));
+    var files = FormRendering.Render(exam, formDir, examDir, output, original: !opts.Has("--student-only"), pdf: opts.Has("--pdf"), visible: opts.Has("--show"), password: password);
     foreach (var f in files) Console.WriteLine($"{f.Path} ({f.Pages}쪽)");
 
     if (opts.Has("--answers"))
@@ -117,10 +123,11 @@ static int Render(string path, string[] rest)
         var answers = Path.Combine(Path.GetDirectoryName(output)!, Path.GetFileNameWithoutExtension(output) + "_정답" + Path.GetExtension(output));
         using var session = new HwpSession();
         new AnswerSheetRenderer(session).Render(exam, new TextStyle());
-        session.SaveAs(answers, HwpSession.FormatOf(answers));
+        if (opts.Has("--pdf")) session.SaveAs(Path.ChangeExtension(answers, ".pdf"), HwpFormat.Pdf, password); // 암호 전에 PDF
+        session.SaveAs(answers, HwpSession.FormatOf(answers), password);
         Console.WriteLine($"정답지: {answers}");
-        if (opts.Has("--pdf")) session.SaveAs(Path.ChangeExtension(answers, ".pdf"), HwpFormat.Pdf);
     }
+    if (password is not null) Console.WriteLine("모든 파일에 여는 암호를 걸었습니다.");
     return 0;
 }
 

@@ -21,7 +21,8 @@ public static class FormRendering
     public static string DefaultFormDir => Path.Combine(AppContext.BaseDirectory, "forms", "default");
 
     /// <param name="output">학생용 출력(.hwp/.hwpx). 원안지는 같은 폴더에 "_원안지"를 붙인다.</param>
-    public static List<RenderedFile> Render(Exam exam, string formDir, string? examDir, string output, bool original, bool pdf, bool visible = false)
+    /// <param name="password">주면 학생용·원안지(한글·PDF) 모두에 여는 암호를 건다.</param>
+    public static List<RenderedFile> Render(Exam exam, string formDir, string? examDir, string output, bool original, bool pdf, bool visible = false, string? password = null)
     {
         var form = LoadForm(formDir);
         var results = new List<RenderedFile>();
@@ -54,14 +55,12 @@ public static class FormRendering
                 session.Open(assembled);
                 FillPlaceholders(session, placeholders);
 
-                session.SaveAs(target, HwpSession.FormatOf(target));
+                // PDF를 먼저: 한글 형식으로 암호를 걸고 나면 PDF로 저장할 수 없다.
+                string? pdfPath = pdf ? Path.ChangeExtension(target, ".pdf") : null;
+                if (pdfPath is not null) session.SaveAs(pdfPath, HwpFormat.Pdf, password);
+                session.SaveAs(target, HwpSession.FormatOf(target), password);
                 results.Add(new RenderedFile(target, session.PageCount));
-                if (pdf)
-                {
-                    var p = Path.ChangeExtension(target, ".pdf");
-                    session.SaveAs(p, HwpFormat.Pdf);
-                    results.Add(new RenderedFile(p, session.PageCount));
-                }
+                if (pdfPath is not null) results.Add(new RenderedFile(pdfPath, session.PageCount));
             }
         }
         finally

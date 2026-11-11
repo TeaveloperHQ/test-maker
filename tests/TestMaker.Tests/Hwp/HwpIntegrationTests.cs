@@ -35,6 +35,20 @@ public sealed class HwpIntegrationTests : IDisposable
         Assert.Equal(8, Equations(output).Count);
     }
 
+    /// <summary>암호를 주면 학생용·원안지의 한글·PDF 모두 잠긴다(PDF를 먼저 저장해야 한글이 멈추지 않음).</summary>
+    [HwpFact]
+    public void Password_locks_every_rendered_file()
+    {
+        var output = Path.Combine(dir, "exam.hwp");
+        var files = FormRendering.Render(SampleExam.Create(), FormRendering.DefaultFormDir, null, output, original: true, pdf: true, password: "test-pw-1");
+        Assert.Equal(4, files.Count);
+        foreach (var f in files.Select(f => f.Path))
+        {
+            if (f.EndsWith(".pdf")) Assert.True(PdfLock.IsProtected(f), f);
+            else Assert.True(HwpFileInfo.IsPasswordProtected(f), f);
+        }
+    }
+
     /// <summary>무질서형 학교 시험지(.hwp)에서 학습 → 학생용·원안지 출력까지, 한글로 끝까지.</summary>
     [HwpFact]
     public void Learn_and_render_unstructured_school_exam()

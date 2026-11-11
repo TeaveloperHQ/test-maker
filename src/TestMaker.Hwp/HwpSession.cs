@@ -43,7 +43,28 @@ public sealed class HwpSession : IDisposable
     /// <summary>한글 자동화 객체(HwpObject). 래퍼에 없는 기능이 필요할 때만 쓴다.</summary>
     public dynamic Raw => hwp;
 
-    public void NewDocument() => hwp.Clear(1);
+    public void NewDocument() { hwp.Clear(1); locked = false; }
+
+    /// <summary>지금 문서에 여는 암호가 걸렸는지(<see cref="SaveAs"/>에 암호를 준 뒤).</summary>
+    bool locked;
+
+    /// <summary>한글 '문서 암호'와 같은 규칙: 5자 이상.</summary>
+    public const int MinPasswordLength = 5;
+
+    /// <summary>
+    /// 지금 문서에 여는 암호를 건다(FilePassword, 입력창 없이). 이후 한글 형식 저장부터 적용된다.
+    /// 암호를 건 문서를 PDF로 저장하면 한글이 "암호를 유지하려면…" 확인 창을 띄워 멈추므로(실측), PDF는 먼저 저장한다.
+    /// </summary>
+    void SetPassword(string password)
+    {
+        if (password.Length < MinPasswordLength) throw new ArgumentException($"암호는 {MinPasswordLength}자 이상이어야 합니다.");
+        var p = hwp.HParameterSet.HPassword;
+        hwp.HAction.GetDefault("FilePassword", p.HSet);
+        p.@string = password;
+        p.Ask = 1;
+        if (!(bool)hwp.HAction.Execute("FilePassword", p.HSet)) throw new IOException("한글에서 문서 암호를 걸지 못했습니다.");
+        locked = true;
+    }
 
     // 한글은 자동화 프로그램이 임시 폴더 밖의 파일을 열거나 저장하면 보안 확인 창
     // ("한글을 이용하여 위 파일에 접근하려는 시도가 있습니다… 접근 허용?")을 띄워, 숨김 상태에서는 그대로 멈춘다(실측).
@@ -76,18 +97,28 @@ public sealed class HwpSession : IDisposable
         // suspendpassword: 암호 입력창을 띄우지 않는다(숨김 창에서 입력창이 뜨면 멈춘다).
         bool ok = hwp.Open(full, "", "forceopen:true;suspendpassword:true");
         if (!ok) throw new IOException($"한글에서 파일을 열지 못했습니다: {name}");
+        locked = false;
     }
 
-    public void SaveAs(string path, HwpFormat format)
+    /// <param name="password">
+    /// 주면 여는 암호를 건다. 한글 형식은 문서 암호, PDF는 저장한 뒤 AES-256으로 암호화한다(<see cref="PdfLock"/>).
+    /// 암호를 걸면 이 문서는 더 이상 PDF로 저장할 수 없으니, 같은 문서의 PDF는 한글 형식보다 먼저 저장한다.
+    /// </param>
+    public void SaveAs(string path, HwpFormat format, string? password = null)
     {
         var full = Path.GetFullPath(path);
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         string fmt = format switch { HwpFormat.Hwp => "HWP", HwpFormat.Hwpx => "HWPX", _ => "PDF" };
+        if (format == HwpFormat.Pdf && locked)
+            throw new InvalidOperationException("암호를 건 문서는 PDF로 저장할 수 없습니다(한글이 확인 창을 띄워 멈춤). PDF를 먼저 저장하세요.");
+        if (format != HwpFormat.Pdf && !string.IsNullOrEmpty(password)) SetPassword(password);
 
         // 한글은 항상 임시 폴더의 새 파일에 저장한다(보안 확인 창·덮어쓰기 확인 창을 피함).
+        // 암호 PDF도 임시 폴더에서 암호화한 뒤 옮긴다(암호 없는 사본이 사용자 폴더·OneDrive에 잠깐이라도 생기지 않게).
         var temp = InTemp(full) && !File.Exists(full) ? full : WorkPath(Path.GetExtension(full));
         bool ok = hwp.SaveAs(temp, fmt, "");
         if (!ok) throw new IOException($"저장하지 못했습니다({fmt}): {path}");
+        if (format == HwpFormat.Pdf && !string.IsNullOrEmpty(password)) PdfLock.Protect(temp, password);
         if (temp == full) return;
         try
         {

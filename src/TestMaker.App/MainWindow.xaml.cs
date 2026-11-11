@@ -1176,10 +1176,19 @@ public partial class MainWindow : Window
             MessageBox.Show(this, string.Join("\n", errors), $"{kind}를 만들 수 없습니다", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+        // 시험지는 보안이 생명: 만들 때마다 암호를 묻고 모든 파일에 건다(암호는 저장하지 않음). 예상문제는 학생에게 나눠 주므로 묻지 않는다.
+        string? password = null;
+        if (!PracticeShown)
+        {
+            var ask = new PasswordWindow { Owner = this };
+            if (ask.ShowDialog() != true) return;
+            password = ask.Password;
+        }
         var name = string.Concat((info.Title.Length > 0 ? info.Title : kind).Split(Path.GetInvalidFileNameChars()));
         var dir = Path.Combine(j.Dir, AuthoringJob.ExamsDir, $"{DateTime.Now:yyyy-MM-dd HHmm} {kind}");
         Directory.CreateDirectory(dir);
-        JsonStore.Save(Path.Combine(dir, "시험.json"), exam);
+        // 시험.json은 문항·정답이 그대로 보이는 글 파일이라 암호를 걸 때는 남기지 않는다.
+        if (password is null) JsonStore.Save(Path.Combine(dir, "시험.json"), exam);
         var output = Path.Combine(dir, name + ".hwp");
         bool pdf = PdfCheck.IsChecked == true, answers = AnswersCheck.IsChecked == true;
         var formDir = form?.Dir ?? FormRendering.DefaultFormDir;
@@ -1188,15 +1197,15 @@ public partial class MainWindow : Window
         {
             await Task.Run(() =>
             {
-                FormRendering.Render(exam, formDir, dir, output, original: true, pdf: pdf);
+                FormRendering.Render(exam, formDir, dir, output, original: true, pdf: pdf, password: password);
                 if (!answers) return;
                 var ans = Path.Combine(dir, name + "_정답.hwp");
                 using var session = new HwpSession();
                 new AnswerSheetRenderer(session).Render(exam, new TextStyle());
-                session.SaveAs(ans, HwpFormat.Hwp);
-                if (pdf) session.SaveAs(Path.ChangeExtension(ans, ".pdf"), HwpFormat.Pdf);
+                if (pdf) session.SaveAs(Path.ChangeExtension(ans, ".pdf"), HwpFormat.Pdf, password); // 암호 전에 PDF
+                session.SaveAs(ans, HwpFormat.Hwp, password);
             });
-            Status($"{kind}를 만들었습니다: {dir} (학생용·원안지{(answers ? "·정답지" : "")}{(pdf ? "·PDF" : "")})");
+            Status($"{kind}를 만들었습니다: {dir} (학생용·원안지{(answers ? "·정답지" : "")}{(pdf ? "·PDF" : "")}{(password is null ? "" : ", 모두 암호 걸림")})");
             var open = pdf ? Path.ChangeExtension(output, ".pdf") : output;
             Process.Start(new ProcessStartInfo(open) { UseShellExecute = true });
         });
