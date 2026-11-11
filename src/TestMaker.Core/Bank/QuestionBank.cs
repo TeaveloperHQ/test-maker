@@ -142,15 +142,31 @@ public sealed class QuestionBank(string root)
         return q;
     }
 
-    static Question Clone(Question q) =>
+    /// <summary>
+    /// 보관한 문항을 고친 문항으로 바꾼다(이름·칸·폴더는 그대로). 그림은 이 문항 폴더로 다시 복사한다.
+    /// </summary>
+    /// <param name="baseDir">고친 문항 안 그림 경로(상대 경로)의 기준 폴더.</param>
+    public void Replace(BankItem item, Question question, string? baseDir)
+    {
+        var q = Clone(question);
+        if (q.Image is { Path.Length: > 0 } img) img.Path = CopyImage(img.Path, baseDir, item.Dir, "그림");
+        if (q.Group?.Image is { Path.Length: > 0 } gimg) gimg.Path = CopyImage(gimg.Path, baseDir, item.Dir, "묶음그림");
+        item.Question = q;
+        JsonStore.Save(Path.Combine(item.Dir, BankItem.FileName), item);
+    }
+
+    public static Question Clone(Question q) =>
         JsonSerializer.Deserialize<Question>(JsonSerializer.Serialize(q, JsonStore.Options), JsonStore.Options)!;
 
     static string CopyImage(string path, string? baseDir, string dir, string name)
     {
         var src = Path.IsPathRooted(path) || baseDir is null ? path : Path.Combine(baseDir, path);
+        if (!Path.IsPathRooted(src)) src = Path.Combine(dir, src);   // 이미 이 문항 폴더 안의 그림
         if (!File.Exists(src)) throw new FileNotFoundException($"그림 파일이 없습니다: {path}");
         var file = name + Path.GetExtension(src);
-        File.Copy(src, Path.Combine(dir, file), overwrite: true);
+        var dst = Path.Combine(dir, file);
+        if (!string.Equals(Path.GetFullPath(src), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase))
+            File.Copy(src, dst, overwrite: true);
         return file;
     }
 }

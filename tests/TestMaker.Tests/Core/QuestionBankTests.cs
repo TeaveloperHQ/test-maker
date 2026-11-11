@@ -60,6 +60,21 @@ public sealed class QuestionBankTests : IDisposable
     }
 
     [Fact]
+    public void Replace_keeps_folder_and_own_figure()
+    {
+        var item = bank.Add(WithFigure(), Path.Combine(dir, "job"), BankCategory.Exam, "가");
+        var edited = QuestionBank.Absolutize(item.Question, item.Dir);         // ④에서 고칠 때는 절대 경로 사본
+        edited.Stem = "고친 발문";
+        bank.Replace(item, edited, baseDir: null);
+
+        var loaded = Assert.Single(bank.Load());
+        Assert.Equal(item.Dir, loaded.Dir);
+        Assert.Equal("고친 발문", loaded.Question.Stem);
+        Assert.Equal("그림.png", loaded.Question.Image!.Path);
+        Assert.True(File.Exists(Path.Combine(loaded.Dir, "그림.png")));
+    }
+
+    [Fact]
     public void Delete_removes_the_folder()
     {
         var item = bank.Add(WithFigure(), Path.Combine(dir, "job"), BankCategory.Exam, "가");

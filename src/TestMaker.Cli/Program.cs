@@ -35,6 +35,12 @@ const string Usage = """
           -n        문항마다 만들 변형 수(기본 1)    --keep   원래 문항도 넣기
           --style   알아서 | 숫자만 바꾸기 | 상황·소재 바꾸기 | 더 어렵게 | 더 쉽게
 
+      find-more <작업폴더> <자료이름> [찾을 것…]
+          이미 찾은 자료에서 빠진 문항만 더 찾는다(찾아 둔 문항·결과·행선지는 그대로). 예: find-more 작업 자료.pdf 12~15번
+
+      revise <작업폴더> <결과열쇠> <요청…>
+          결과 하나(예: q03/2)를 요청대로 Claude에게 고쳐 받아 그 자리에 저장한다(Claude Code 필요).
+
       build-default-form <폴더>
           (개발용) 내장 기본 양식을 한글로 다시 만든다. 저장소의 forms/default를 갱신할 때 쓴다.
     """;
@@ -50,6 +56,8 @@ try
         ["build-default-form", var dir] => BuildDefaultForm(dir),
         ["author", var dir, .. var rest] when rest.Length > 0 => await Author(dir, rest),
         ["originals", var dir, .. var names] => await Originals(dir, names),
+        ["revise", var dir, var key, .. var words] when words.Length > 0 => await Revise(dir, key, string.Join(" ", words)),
+        ["find-more", var dir, var name, .. var words] => await FindMore(dir, name, string.Join(" ", words)),
         _ => Help(),
     };
 }
@@ -160,6 +168,32 @@ static async Task<int> Originals(string dir, string[] names)
     a.RenderPages = PdfPages.Save;
     foreach (var s in a.Job.Sources.Where(s => names.Length == 0 || names.Contains(s.Name)))
         Console.WriteLine($"{s.Name}: 원문 {await a.TranscribeOriginalsAsync(s, m => Console.WriteLine($"  … {m}"))}개");
+    return 0;
+}
+
+/// <summary>결과 하나를 요청대로 Claude에게 고쳐 받아 그 자리에 저장한다(앱의 ④ [고치기]와 같음, 문항함 사본은 앱에서만).</summary>
+static async Task<int> Revise(string dir, string key, string request)
+{
+    var exe = ClaudeCode.Find() ?? throw new InvalidOperationException("Claude Code(claude.exe)를 찾지 못했습니다.");
+    var a = Authoring.Open(new ClaudeCode(exe), dir, HwpSource.Convert);
+    var q = a.Job.Questions.FirstOrDefault(x => key.StartsWith(x.Id + "/")) ?? throw new ArgumentException($"그런 결과가 없습니다: {key}");
+    var current = a.Results(q).FirstOrDefault(r => r.Key == key)?.Item ?? throw new ArgumentException($"그런 결과가 없습니다: {key}");
+    var revised = await a.ReviseAsync(TestMaker.Core.Bank.QuestionBank.Absolutize(current, a.Dir), request, q.Id, m => Console.WriteLine($"  … {m}"));
+    a.UpdateResult(q, key, revised);
+    Console.WriteLine($"고쳤습니다: {key}\n  발문: {revised.Stem}\n  그림: {revised.Image?.Path ?? "없음"}");
+    return 0;
+}
+
+/// <summary>이미 찾은 자료에서 빠진 문항만 더 찾는다(찾아 둔 문항·결과는 그대로).</summary>
+static async Task<int> FindMore(string dir, string name, string hint)
+{
+    var exe = ClaudeCode.Find() ?? throw new InvalidOperationException("Claude Code(claude.exe)를 찾지 못했습니다.");
+    var a = Authoring.Open(new ClaudeCode(exe), dir, HwpSource.Convert);
+    a.RenderPages = PdfPages.Save;
+    var src = a.Job.Sources.FirstOrDefault(s => s.Name == name) ?? throw new ArgumentException($"그런 자료가 없습니다: {name}");
+    var found = await a.FindQuestionsAsync(m => Console.WriteLine($"  … {m}"), more: src, hint: hint);
+    foreach (var q in found) Console.WriteLine($"{q.Id}: {q.Number}번 · {q.Summary}");
+    Console.WriteLine($"더 찾은 문항 {found.Count}개");
     return 0;
 }
 

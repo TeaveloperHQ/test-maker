@@ -9,7 +9,10 @@ public static class Prompts
 
     /// <param name="sources">문항을 찾을 자료(아직 찾지 않은 것만).</param>
     /// <param name="firstId">이번에 찾는 첫 문항의 번호(그림 파일 이름에 쓴다: q{firstId}, q{firstId+1} …).</param>
-    public static string FindQuestions(IEnumerable<SourceFile> sources, int firstId = 1)
+    /// <param name="already">더 찾기: 이 자료에서 이미 찾은 문항(다시 넣지 않는다).</param>
+    /// <param name="hint">더 찾기: 선생님이 적은 찾을 것(예: "12~15번", "서술형만"). 없으면 빠진 문항 모두.</param>
+    public static string FindQuestions(IEnumerable<SourceFile> sources, int firstId = 1,
+        IReadOnlyList<FoundQuestion>? already = null, string? hint = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine("""
@@ -23,6 +26,18 @@ public static class Prompts
         foreach (var s in list)
             foreach (var f in s.ReadFiles) sb.AppendLine($"- {Slash(f)}   (원래 파일: {s.Name})");
         foreach (var s in list) AppendPagesAndFigures(sb, s);
+        if (already is { Count: > 0 } || !string.IsNullOrWhiteSpace(hint))
+        {
+            sb.AppendLine("\n## 더 찾기 — 이 자료는 전에 한 번 읽었다");
+            if (already is { Count: > 0 })
+            {
+                sb.AppendLine("이미 찾은 문항(이것들은 **넣지 마라** — 선생님이 이미 쓰고 있다):");
+                foreach (var q in already) sb.AppendLine($"- {q.Number}번 · {q.Summary}");
+            }
+            sb.AppendLine(string.IsNullOrWhiteSpace(hint)
+                ? "이 목록에 없는(빠진) 문항만 찾아 넣는다. 빠진 문항이 없으면 {\"questions\": []}."
+                : $"선생님 요청: {hint.Trim()} — 이에 맞는 문항 중 위 목록에 없는 것만 넣는다.");
+        }
         var ids = $"이번에 찾는 문항에 차례로 q{firstId:00}, q{firstId + 1:00}, … 를 붙인다";
         var findRules = OriginalRules(
             "`" + AuthoringJob.FiguresDir + "/q{번호}_원본.png` — " + ids + ".",
@@ -171,6 +186,29 @@ public static class Prompts
             """);
         return sb.ToString();
     }
+
+    /// <summary>④에서 문항 하나를 선생님 요청대로 고칠 때.</summary>
+    public static string Revise(string request, string inFile, string outFile, string? figure, string newFigure) => $$"""
+        너는 한국 중·고등학교 과학 선생님의 시험 출제를 돕는다. 지금 폴더는 작업 폴더다.
+
+        ## 할 일
+        `{{inFile}}`에 든 문항 하나를 선생님 요청대로 고쳐 `{{outFile}}`에 같은 형식(UTF-8 JSON, 문항 1개)으로 저장하라.
+        선생님 요청: {{request.Trim()}}
+
+        ## 원칙
+        - 요청한 것만 바꾼다. 나머지(발문 말투, 짜임, 선택지 수, 단원·난이도 정보)는 그대로 둔다.
+        - 숫자·조건이 바뀌면 정답과 해설도 맞게 고친다. 직접 풀어 보고 정답이 하나뿐인지(선택형) 확인하라.
+        - 배점(points)은 바꾸지 않는다.
+        {{(figure is null ? "- 이 문항에는 그림이 없다. 요청에 그림이 필요할 때만 새로 그린다." : $"- 지금 그림: `{figure}`. 그림을 바꿀 필요가 없으면 image.path를 그대로 둔다.")}}
+        - 그림을 바꿔야 하면(그림 속 숫자·표시가 바뀌는 등) 지금 그림과 **최대한 똑같이** 다시 그린다: 같은 배치·모양·색·선 굵기·글꼴 느낌.
+          바꾸는 것은 요청에 필요한 부분뿐. 원본에 없는 것을 꾸며 넣거나 모양을 '개선'하지 마라. 그린 뒤 지금 그림과 나란히 놓고 비교해 다른 곳을 고쳐라.
+          PowerShell 스크립트(.ps1, System.Drawing, UTF-8 **BOM 있는** 인코딩)로 그려 `{{newFigure}}`로 저장하고 image.path를 그 경로로 바꾼다.
+        - 문항 형식:
+        {{Format}}
+
+        저장한 뒤 JSON이 올바른지(문법, 정답 번호 범위, 그림 파일이 실제로 있는지) 다시 확인하라.
+        `{{outFile}}`과 새 그림 말고는 아무것도 바꾸지 마라. 끝나면 무엇을 바꿨는지 한두 줄로 답하라.
+        """;
 
     /// <summary>검사에서 걸린 것을 고쳐 달라고 할 때(같은 대화를 이어서).</summary>
     public static string Fix(FoundQuestion q, IEnumerable<string> problems) =>

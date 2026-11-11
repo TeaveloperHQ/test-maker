@@ -127,6 +127,28 @@ public sealed class AuthoringTests : IDisposable
         Assert.Empty(a.Job.Archived);
     }
 
+    /// <summary>④에서 고친 문항: 그 결과 자리(원문항 파일·변형 순번)에 들어가고, 열쇠·행선지는 그대로, 문항함 사본도 바뀐다.</summary>
+    [Fact]
+    public void Edited_result_replaces_in_place_and_updates_bank_copy()
+    {
+        var bank = new TestMaker.Core.Bank.QuestionBank(Path.Combine(dir, "문항함"));
+        var a = Authoring.Create(null, Path.Combine(dir, "작업"), "고치기");
+        var q = new FoundQuestion { Id = "q01", Number = "7", Summary = "열평형", Variants = 2 };
+        a.Job.Questions.Add(q);
+        JsonStore.Save(Path.Combine(a.Dir, q.OriginalFile), new Exam { Questions = [Mc("원래")] });
+        WriteItems(a, q, [Mc("변형가"), Mc("변형나")]);
+        a.SetDestination(q, "q01/2", Destination.Exam, bank);
+
+        var edited = a.Results(q).Single(r => r.Key == "q01/2").Item;
+        edited.Stem = "고친 변형나";
+        a.UpdateResult(q, "q01/2", edited, bank);
+        a.UpdateResult(q, "q01/원", Mc("고친 원래"), bank);
+
+        Assert.Equal(["고친 원래", "변형가", "고친 변형나"], a.Results(q).Select(r => r.Item.Stem));
+        Assert.Equal(Destination.Exam, a.DestinationOf("q01/2"));
+        Assert.Equal("고친 변형나", Assert.Single(bank.Load()).Question.Stem);
+    }
+
     /// <summary>[문항 찾기] 때 옮겨 둔 원문항: 결과 파일에는 변형만, ③에는 원문항 칸을 켜고 끄는 대로 바로 보인다.</summary>
     [Fact]
     public void Original_saved_at_finding_toggles_without_remaking()
@@ -149,6 +171,11 @@ public sealed class AuthoringTests : IDisposable
         q.KeepOriginal = false;                                                  // 원문항을 끄면 바로 빠지고, 변형 열쇠는 그대로
         Assert.Equal(["q01/1", "q01/2"], job.Results(q).Select(x => x.Key));
         Assert.Equal(Destination.Exam, job.DestinationOf("q01/1"));
+
+        q.KeepOriginal = true;
+        job.SetDestination(q, "q01/원", Destination.Practice);
+        q.KeepOriginal = false;                                                  // 이미 보낸 원문항은 꺼도 남는다(④에서 사라지지 않게)
+        Assert.Equal(["q01/원", "q01/1", "q01/2"], job.Results(q).Select(x => x.Key));
     }
 
     /// <summary>이미 변형을 만든 예전 문항에 나중에 옮긴 원문은 보기 전용 — 결과 열쇠(행선지)는 그대로.</summary>

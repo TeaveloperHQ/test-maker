@@ -81,7 +81,8 @@
                      Drop="Sources_Drop" DragOver="Sources_DragOver" SelectionChanged="SourceList_SelectionChanged">
               <ListBox.ContextMenu>
                 <ContextMenu>
-                  <MenuItem Header="이 자료에서 문항 다시 찾기" Click="RefindSource_Click" />
+                  <MenuItem Header="이 자료에서 문항 더 찾기…" Click="FindMoreSource_Click" FontWeight="SemiBold" />
+                  <MenuItem Header="이 자료에서 문항 다시 찾기(찾은 문항·결과 지움)" Click="RefindSource_Click" />
                   <Separator />
                   <MenuItem Header="자료 빼기…" Click="RemoveSource_Click" />
                 </ContextMenu>
@@ -403,9 +404,19 @@
                 </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
                   <DataTemplate>
-                    <DockPanel>
+                    <DockPanel Background="Transparent">
+                      <DockPanel.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="고치기…" Click="EntryEdit_Click" />
+                        </ContextMenu>
+                      </DockPanel.ContextMenu>
                       <TextBlock DockPanel.Dock="Left" Text="{Binding Number}" FontWeight="Bold" Foreground="{StaticResource Accent}" Width="26" VerticalAlignment="Center" />
                       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBox Text="{Binding PointsText, UpdateSourceTrigger=Explicit}" IsEnabled="{Binding PointsEditable}" Width="40" Padding="2,1"
+                                 FontSize="12" HorizontalContentAlignment="Center" Margin="0,0,2,0"
+                                 KeyDown="PointsBox_KeyDown" LostKeyboardFocus="PointsBox_LostKeyboardFocus"
+                                 ToolTip="배점 — 고치고 Enter(소문항이 있는 서술형은 소문항 배점의 합이라 못 고칩니다)" />
+                        <TextBlock Text="점" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,4,0" />
                         <Button Content="↑" Style="{StaticResource SmallButton}" Click="EntryUp_Click" Tag="{Binding}" ToolTip="앞으로" />
                         <Button Content="↓" Style="{StaticResource SmallButton}" Click="EntryDown_Click" Tag="{Binding}" ToolTip="뒤로" />
                         <Button Content="✕" Style="{StaticResource SmallButton}" Click="EntryRemove_Click" Tag="{Binding}" ToolTip="빼기(이번 작업 문항은 ③에서 '버림'이 됩니다)" />

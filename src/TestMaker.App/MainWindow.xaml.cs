@@ -105,18 +105,38 @@ public sealed class ExamEntry(string key, string title, string origin, Question 
     int number;
     public int Number { get => number; set => Set(ref number, value); }
 
+    /// <summary>배점은 ④에서 고칠 수 있다. 소문항이 있는 서술형은 소문항 배점의 합이라 고칠 수 없다.</summary>
+    public bool PointsEditable => Question.SubQuestions.Count == 0;
+    /// <summary>배점을 고쳤을 때(작업에 적는다).</summary>
+    public Action<ExamEntry>? PointsChanged { get; set; }
+    /// <summary>배점 칸. 0보다 큰 수만 받고, 아니면 원래 값으로 되돌린다.</summary>
+    public string PointsText
+    {
+        get => Format.Points(Question.TotalPoints);
+        set
+        {
+            var s = value.Trim().TrimEnd('점').Trim();
+            if (PointsEditable && double.TryParse(s, out var p) && p > 0 && p <= 100 && p != Question.Points)
+            {
+                Question.Points = p;
+                OnChanged("");
+                PointsChanged?.Invoke(this);
+            }
+            else OnChanged(nameof(PointsText));
+        }
+    }
+
     // ── 목록 둘째 줄과 전체 화면 편집의 자세한 정보(배운 순서대로 놓기 쉽게 단원을 앞에) ──
     public string Unit => string.IsNullOrWhiteSpace(Question.Meta.Unit) ? "단원 없음" : Question.Meta.Unit!;
     public string Sub => $"{Unit} · {Format.Points(Question.TotalPoints)}점 · {Origin}";
-    /// <summary>목록 셋째 줄: 배점·난이도·어디서.</summary>
+    /// <summary>목록 셋째 줄: 난이도·어디서(배점은 옆 칸에서 고친다).</summary>
     public string Meta => string.Join(" · ", new[]
     {
-        $"{Format.Points(Question.TotalPoints)}점", Question.Meta.Difficulty is { Length: > 0 } d ? $"난이도 {d}" : null, Origin,
+        Question.Meta.Difficulty is { Length: > 0 } d ? $"난이도 {d}" : null, Origin,
     }.Where(s => s is not null));
     public string Detail => string.Join(" · ", new[]
     {
-        Question.Meta.Unit, Question.Meta.Difficulty is { Length: > 0 } d ? $"난이도 {d}" : null,
-        $"{Format.Points(Question.TotalPoints)}점", Origin,
+        Question.Meta.Unit, Question.Meta.Difficulty is { Length: > 0 } d ? $"난이도 {d}" : null, Origin,
     }.Where(s => !string.IsNullOrWhiteSpace(s)));
     public string Top => Preview.Plain(Question.Stem);
     public string Body => Preview.Body(Question);
@@ -226,6 +246,15 @@ public partial class MainWindow : Window
                     await Task.Delay(1000);
                 }
                 Snapshot(this, snap);
+                // TESTMAKER_SNAPSHOT_QEDIT=파일.png 이면 ④ 첫 문항의 고치기 창도 찍는다.
+                if (Environment.GetEnvironmentVariable("TESTMAKER_SNAPSHOT_QEDIT") is { Length: > 0 } qeSnap && examEntries.Count > 0)
+                {
+                    var w = new QuestionEditWindow(examEntries[0].ShownTitle, examEntries[0].Question, null) { Owner = this };
+                    w.Show();
+                    await Task.Delay(1200);
+                    Snapshot(w, qeSnap);
+                    w.Close();
+                }
                 // TESTMAKER_SNAPSHOT_EDIT=파일.png 이면 ④ 전체 화면 편집 창도 찍는다(최대화하지 않은 1400×900).
                 if (Environment.GetEnvironmentVariable("TESTMAKER_SNAPSHOT_EDIT") is { Length: > 0 } editSnap)
                 {
@@ -439,12 +468,38 @@ public partial class MainWindow : Window
         }
     }
 
-    ExamEntry JobEntryOf(ResultItem r) =>
-        new("job:" + r.Key, r.LongTitle, $"이번 작업 · {r.Source}", QuestionBank.Absolutize(r.Item, job!.Dir), fromJob: true);
+    ExamEntry JobEntryOf(ResultItem r) => WithPoints(
+        new("job:" + r.Key, r.LongTitle, $"이번 작업 · {r.Source}", QuestionBank.Absolutize(r.Item, job!.Dir), fromJob: true));
 
-    static ExamEntry BankEntryOf(BankItem item) =>
+    ExamEntry BankEntryOf(BankItem item) => WithPoints(
         new("bank:" + item.Id, item.Title, $"문항함 · {item.CategoryText}", QuestionBank.Absolutize(item.Question, item.Dir), fromJob: false)
-        { BankDir = item.Dir };
+        { BankDir = item.Dir });
+
+    /// <summary>④에서 고쳐 둔 배점을 입히고, 고치면 작업에 적게 한다.</summary>
+    ExamEntry WithPoints(ExamEntry e)
+    {
+        if (job?.Job.Points.TryGetValue(e.Key, out var p) == true && e.PointsEditable) e.Question.Points = p;
+        e.PointsChanged = x =>
+        {
+            if (job is null) return;
+            job.Job.Points[x.Key] = x.Question.Points;
+            job.Save();
+            Renumber();   // 총점
+        };
+        return e;
+    }
+
+    /// <summary>④ 배점 칸: Enter나 다른 곳을 누르면 적용한다.</summary>
+    void PointsBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.Enter || sender is not System.Windows.Controls.TextBox box) return;
+        box.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
+        box.SelectAll();
+        e.Handled = true;
+    }
+
+    void PointsBox_LostKeyboardFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) =>
+        (sender as System.Windows.Controls.TextBox)?.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
 
     void SaveLists()
     {
@@ -697,18 +752,33 @@ public partial class MainWindow : Window
         await FindAsync(s, $"'{s.Name}'에서 문항을 다시 찾는 중…");
     }
 
-    async Task FindAsync(SourceFile? again, string message)
+    /// <summary>이미 찾은 자료에서 빠진 문항만 더 찾는다(찾아 둔 문항·만든 결과·행선지는 그대로).</summary>
+    async void FindMoreSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (job is null || SourceList.SelectedItem is not SourceFile s) return;
+        var have = questions.Count(q => q.Source == s.Name);
+        var ask = new AskTextWindow("문항 더 찾기", $"'{s.Name}'에서 문항 더 찾기",
+            $"이미 찾은 {have}문항과 그 변형·행선지는 그대로 두고, 빠진 문항만 더 찾아 ② 끝에 더합니다.\n" +
+            "찾을 것을 적어도 되고(예: 12~15번, 서술형만, 뒷면 문항), 비워 두면 빠진 문항을 모두 찾습니다.",
+            "더 찾기", "예: 12~15번 / 서술형만 / 3쪽 문항") { Owner = this };
+        if (ask.ShowDialog() != true) return;
+        await FindAsync(s, $"'{s.Name}'에서 빠진 문항을 더 찾는 중… (1~3분)", more: true, hint: ask.Answer);
+    }
+
+    async Task FindAsync(SourceFile? again, string message, bool more = false, string? hint = null)
     {
         var j = job!;
         await Run(message, async ct =>
         {
-            var found = await j.FindQuestionsAsync(Status, ct, again: again, bank: bank, jobsRoot: JobsDir);
+            var found = more
+                ? await j.FindQuestionsAsync(Status, ct, more: again, hint: hint)
+                : await j.FindQuestionsAsync(Status, ct, again: again, bank: bank, jobsRoot: JobsDir);
             loading = true;
             try { ReloadSourcesAndQuestions(); }
             finally { loading = false; }
             RefreshResults();
-            Status(found.Count == 0 ? "문항을 찾지 못했습니다. 자료를 확인하세요."
-                                    : $"문항 {found.Count}개를 찾았습니다(② 표에 자료별로). 변형 방식과 수를 정하고 [변형 만들기]를 누르세요.");
+            Status(found.Count == 0 ? (more ? "더 찾은 문항이 없습니다(이미 모두 찾았거나 요청에 맞는 문항이 없음)." : "문항을 찾지 못했습니다. 자료를 확인하세요.")
+                                    : $"문항 {found.Count}개를 {(more ? "더 " : "")}찾았습니다(② 표에 자료별로). 변형 방식과 수를 정하고 [변형 만들기]를 누르세요.");
         });
     }
 
@@ -828,10 +898,12 @@ public partial class MainWindow : Window
         results.Clear();
         if (job is not null)
         {
-            foreach (var q in questions.Where(q => q.Include))
+            foreach (var q in questions)
             {
                 foreach (var res in job.Results(q))
                 {
+                    // '쓰기'를 끈 문항도 이미 시험지·예상문제로 보낸 결과는 남긴다(④에서 말없이 사라지지 않게).
+                    if (!q.Include && job.DestinationOf(res.Key) is null) continue;
                     var item = res.Item;
                     results.Add(new ResultItem(q, res.Key, item, job.DestinationOf(res.Key), OnDestinationChanged)
                     {
@@ -1020,10 +1092,54 @@ public partial class MainWindow : Window
         if (ExamList.SelectedItem is ExamEntry entry) OpenEditor(entry);
     }
 
+    void EntryEdit_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is ExamEntry entry) EditEntry(entry, this);
+    }
+
+    /// <summary>
+    /// ④ 문항 고치기(직접 또는 Claude에게). 저장하면 결과 파일(이번 작업) 또는 문항함 문항을 바꾸고 ④의 그 자리에 새 문항을 놓는다.
+    /// 고친 문항(④의 새 항목)을 돌려준다. 취소하면 null.
+    /// </summary>
+    ExamEntry? EditEntry(ExamEntry entry, Window owner)
+    {
+        if (job is null) return null;
+        var j = job;
+        var stem = entry.FromJob ? entry.Key["job:".Length..].Split('/')[0] : "문항함";
+        QuestionEditWindow.Reviser? revise = claude is null ? null : (q, request, log, ct) => j.ReviseAsync(q, request, stem, log, ct);
+        var w = new QuestionEditWindow(entry.ShownTitle, entry.Question, revise) { Owner = owner };
+        if (w.ShowDialog() != true || w.Result is not { } edited) return null;
+        try
+        {
+            if (entry.FromJob && results.FirstOrDefault(r => "job:" + r.Key == entry.Key) is { } r)
+            {
+                edited.Points = r.Item.Points;                  // ④에서 고친 배점은 따로 남아 있다
+                j.UpdateResult(r.Question, r.Key, edited, bank);
+                RefreshResults();                               // ③·④가 새 문항으로(자리·행선지 그대로)
+            }
+            else if (entry.BankDir is { } dir && QuestionBank.LoadItem(dir) is { } item)
+            {
+                edited.Points = item.Question.Points;
+                bank.Replace(item, edited, baseDir: null);
+                var fresh = BankEntryOf(QuestionBank.LoadItem(dir)!);
+                foreach (var list in new[] { examEntries, practiceEntries, removedEntries })
+                    if (list.ToList().FindIndex(x => x.Key == entry.Key) is var i and >= 0) list[i] = fresh;
+            }
+            else { Status("고칠 문항을 찾지 못했습니다."); return null; }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            MessageBox.Show(owner, "저장하지 못했습니다: " + ex.Message, "문항 고치기", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return null;
+        }
+        Status($"'{entry.ShownTitle}'을(를) 고쳤습니다(문항함 사본도 함께).");
+        return examEntries.Concat(practiceEntries).FirstOrDefault(x => x.Key == entry.Key);
+    }
+
     /// <summary>④ 전체 화면 편집. 닫으면 거기서 보던 탭을 그대로 보인다.</summary>
     ExamEditWindow OpenEditor(ExamEntry? focus, bool modal = true)
     {
-        var w = new ExamEditWindow(examEntries, practiceEntries, removedEntries, PracticeShown, SendEntry, focus) { Owner = this };
+        var w = new ExamEditWindow(examEntries, practiceEntries, removedEntries, PracticeShown, SendEntry, EditEntry, focus) { Owner = this };
         if (!modal) { w.Show(); return w; }
         w.ShowDialog();
         (w.PracticeShown ? PracticeTab : ExamTab).IsChecked = true;

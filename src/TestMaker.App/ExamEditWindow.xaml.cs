@@ -17,13 +17,16 @@ public partial class ExamEditWindow : Window
     readonly ObservableCollection<ExamEntry> exam, practice, removed;
     /// <summary>문항을 다른 탭으로 보내거나(행선지) 뺀다(null). 이번 작업 문항은 ③의 행선지가 바뀐다.</summary>
     readonly Action<ExamEntry, string?> send;
+    /// <summary>문항 고치기 창을 띄우고 저장하면 ④의 새 항목을 돌려준다.</summary>
+    readonly Func<ExamEntry, Window, ExamEntry?> edit;
     Point dragStart;
     ExamEntry? dragItem;
 
     public ExamEditWindow(ObservableCollection<ExamEntry> exam, ObservableCollection<ExamEntry> practice, ObservableCollection<ExamEntry> removed,
-                          bool practiceShown, Action<ExamEntry, string?> send, ExamEntry? focus = null)
+                          bool practiceShown, Action<ExamEntry, string?> send, Func<ExamEntry, Window, ExamEntry?> edit, ExamEntry? focus = null)
     {
         InitializeComponent();
+        this.edit = edit;
         this.exam = exam;
         this.practice = practice;
         this.removed = removed;
@@ -176,6 +179,22 @@ public partial class ExamEditWindow : Window
         e.Handled = true;
     }
 
+    // 배점: Enter나 다른 곳을 누르면 적용(작업에 적는 일은 주 창이 맡는다).
+    void PointsBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || sender is not TextBox box) return;
+        box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+        box.SelectAll();
+        UpdateSummary();
+        e.Handled = true;
+    }
+
+    void PointsBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        (sender as TextBox)?.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+        UpdateSummary();
+    }
+
     // 번호를 고치다 말고 나가면 원래 번호로 되돌린다.
     void NumberBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) =>
         (sender as TextBox)?.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
@@ -272,6 +291,12 @@ public partial class ExamEditWindow : Window
     }
 
     void Remove_Click(object sender, RoutedEventArgs e) { if (EntryOf(sender) is { } x) Remove(x); }
+
+    void Edit_Click(object sender, RoutedEventArgs e)
+    {
+        if (EntryOf(sender) is not { } entry) return;
+        if (edit(entry, this) is { } fresh && Current.Contains(fresh)) Select(fresh);
+    }
 
     void Remove(ExamEntry entry) => AfterRemoving(entry, () => send(entry, null));
 

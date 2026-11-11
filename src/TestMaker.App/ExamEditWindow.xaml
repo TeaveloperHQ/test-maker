@@ -139,10 +139,19 @@
                          KeyDown="NumberBox_KeyDown" LostKeyboardFocus="NumberBox_LostKeyboardFocus"
                          ToolTip="번호를 바꾸고 Enter — 그 자리로 옮깁니다." />
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                  <TextBlock Text="배점" FontSize="12.5" Foreground="{StaticResource Text2}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                  <TextBox Text="{Binding PointsText, UpdateSourceTrigger=Explicit}" IsEnabled="{Binding PointsEditable}" Width="48" Padding="2,2"
+                           FontWeight="SemiBold" HorizontalContentAlignment="Center"
+                           KeyDown="PointsBox_KeyDown" LostKeyboardFocus="PointsBox_LostKeyboardFocus"
+                           ToolTip="배점 — 고치고 Enter(소문항이 있는 서술형은 소문항 배점의 합이라 못 고칩니다)" />
+                  <TextBlock Text="점" FontSize="12.5" Foreground="{StaticResource Text2}" VerticalAlignment="Center" Margin="3,0,14,0" />
                   <Button Content="맨 앞" Style="{StaticResource SmallButton}" Click="First_Click" Tag="{Binding}" />
                   <Button Content="↑" Style="{StaticResource SmallButton}" Click="Up_Click" Tag="{Binding}" ToolTip="앞으로" />
                   <Button Content="↓" Style="{StaticResource SmallButton}" Click="Down_Click" Tag="{Binding}" ToolTip="뒤로" />
                   <Button Content="맨 뒤" Style="{StaticResource SmallButton}" Click="Last_Click" Tag="{Binding}" />
+                  <Button Content="✎ 고치기" Style="{StaticResource SmallButton}" Click="Edit_Click" Tag="{Binding}" Margin="10,0,0,0"
+                          Foreground="{StaticResource Accent}" FontWeight="SemiBold"
+                          ToolTip="글을 직접 고치거나 Claude에게 요청해 고칩니다(자리·배점·행선지는 그대로)." />
                   <Button x:Name="SendButton" Style="{StaticResource SmallButton}" Click="Send_Click" Tag="{Binding}" Margin="10,0,0,0"
                           Loaded="SendButton_Loaded" />
                   <Button Content="빼기" Style="{StaticResource SmallButton}" Click="Remove_Click" Tag="{Binding}" Foreground="{StaticResource Danger}"
