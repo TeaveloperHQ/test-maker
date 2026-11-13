@@ -1,3 +1,4 @@
+using TestMaker.Core;
 using TestMaker.Core.Bank;
 using TestMaker.Core.Models;
 using TestMaker.Core.Serialization;
@@ -516,8 +517,7 @@ public sealed class Authoring
     public async Task<Question> ReviseAsync(Question current, string request, string figureStem, Action<string>? log = null, CancellationToken ct = default)
     {
         var work = Path.Combine(Dir, ReviseDir);
-        if (Directory.Exists(work)) Directory.Delete(work, recursive: true);
-        Directory.CreateDirectory(work);
+        Folders.Clear(work);   // 지난번 것을 비운다(OneDrive가 읽기 전용으로 표시한 폴더도)
         Directory.CreateDirectory(Path.Combine(Dir, AuthoringJob.FiguresDir));
 
         // 지금 그림은 작업 폴더 안으로 복사해 둔다(문항함 문항도 Claude가 볼 수 있게).

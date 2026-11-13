@@ -72,6 +72,37 @@ public partial class ExamEditWindow : Window
         EmptyText.Visibility = cur.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         RemovedBox.Visibility = removed.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         RemovedHeader.Text = $"뺀 문항 {removed.Count}";
+        UpdateBreakdown(cur);
+    }
+
+    static readonly (QuestionType Type, string Name)[] TypeNames =
+        [(QuestionType.MultipleChoice, "객관식"), (QuestionType.ShortAnswer, "단답형"), (QuestionType.Essay, "논술형")];
+
+    /// <summary>유형마다 "객관식 20문항 · 72점   3점 × 8   4점 × 12"처럼 배점별 문항 수를 보인다(없는 유형은 뺀다).</summary>
+    void UpdateBreakdown(IList<ExamEntry> cur)
+    {
+        Breakdown.Children.Clear();
+        BreakdownBox.Visibility = cur.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var (type, name) in TypeNames)
+        {
+            var qs = cur.Select(x => x.Question).Where(q => q.Type == type).ToList();
+            if (qs.Count == 0) continue;
+            var group = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 28, 2), VerticalAlignment = VerticalAlignment.Center };
+            group.Children.Add(new TextBlock
+            {
+                Text = $"{name} {qs.Count}문항 · {Format.Points(qs.Sum(q => q.TotalPoints))}점",
+                FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),
+                Foreground = (Brush)FindResource(type == QuestionType.Essay ? "PracticeColor" : "Accent"),
+            });
+            foreach (var g in qs.GroupBy(q => q.TotalPoints).OrderBy(g => g.Key))
+                group.Children.Add(new Border
+                {
+                    Background = (Brush)FindResource("AccentSoft"), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 2, 8, 2),
+                    Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock { Text = $"{Format.Points(g.Key)}점 × {g.Count()}", FontSize = 13, FontWeight = FontWeights.SemiBold },
+                });
+            Breakdown.Children.Add(group);
+        }
     }
 
     // ── 고르기: 왼쪽 순서와 오른쪽 문항을 맞춘다 ──────────────────

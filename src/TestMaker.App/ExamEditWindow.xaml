@@ -20,6 +20,11 @@
       </StackPanel>
     </DockPanel>
 
+    <!-- 배점별 문항 수(객관식·단답형·논술형 따로). 배점을 고치면 바로 바뀐다. -->
+    <Border x:Name="BreakdownBox" DockPanel.Dock="Top" Style="{StaticResource Panel}" Padding="14,8" Margin="0,0,0,14">
+      <WrapPanel x:Name="Breakdown" />
+    </Border>
+
     <Grid>
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="360" />

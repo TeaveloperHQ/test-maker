@@ -56,6 +56,7 @@ Exam-paper generator for Korean teachers. Goal: every school's 시험지 양식 
 - COM session: abort if attached to the user's open 한글; dispose always (unhandled exceptions skip finally → leaked Hwp.exe).
 - COM-typing gotchas (builder/answer sheet): `BreakColDef` + MultiColumn `ApplyTo=2`; table ColWidth excludes 3.6mm cell padding; 한글 appends an empty paragraph after a table at doc end; tab stops via COM `TabDef` render inconsistently; `CreateItemArray` returns null in C# (set `Item` via reflection).
 
+- OneDrive (the teacher's Documents is OneDrive) marks synced folders ReadOnly (cloud reparse point); `Directory.Delete` then throws "Access … denied" (broke [Claude에게 고쳐 달라기], 2026-11-13). Always delete/empty app folders via `Core/Folders.Delete/Clear`. The inherited `Everyone: Deny DeleteSubdirectoriesAndFiles` ACL there is OneDrive's and harmless.
 - Windows PowerShell 5.1 reads BOM-less UTF-8 as ANSI: `.ps1` scripts with Korean need a BOM, and never round-trip source files through `Get-Content`/`Set-Content` (use the Edit tool).
 
 ## Conventions

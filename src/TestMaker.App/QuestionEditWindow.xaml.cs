@@ -139,6 +139,10 @@ public partial class QuestionEditWindow : Window
         {
             SetWorking(false, ex.Message);
         }
+        catch (UnauthorizedAccessException ex)
+        {
+            SetWorking(false, "작업 폴더의 파일을 고치지 못했습니다(OneDrive가 동기화 중이거나 다른 프로그램이 열고 있을 수 있음). 잠시 뒤 다시 해 보세요. — " + ex.Message);
+        }
         finally
         {
             cts?.Dispose();

@@ -121,7 +121,7 @@ public sealed class QuestionBank(string root)
 
     public void Delete(BankItem item)
     {
-        if (Directory.Exists(item.Dir)) Directory.Delete(item.Dir, recursive: true);
+        Folders.Delete(item.Dir);
     }
 
     /// <summary>고른 문항을 고른 순서대로 시험으로 묶는다. 그림 경로는 절대 경로로 바꿔 어디서 출력해도 찾게 한다.</summary>
