@@ -15,6 +15,9 @@ public static class FormRendering
 {
     public static ExamForm LoadForm(string formDir) => JsonStore.Load<ExamForm>(Path.Combine(formDir, ExamForm.FileName));
 
+    /// <summary>양식의 서술형 견본(정답지 번호용: 시험지에 실제로 찍히는 번호 글자).</summary>
+    public static EssayProto? LoadEssay(string formDir) => AnswerNumbering.EssayOf(LoadForm(formDir), formDir);
+
     public static bool IsFormDir(string dir) => File.Exists(Path.Combine(dir, ExamForm.FileName));
 
     /// <summary>내장 기본 양식 폴더(프로그램 옆 forms/default). <see cref="DefaultFormBuilder"/>로 만든다.</summary>

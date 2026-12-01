@@ -1201,7 +1201,7 @@ public partial class MainWindow : Window
                 if (!answers) return;
                 var ans = Path.Combine(dir, name + "_정답.hwp");
                 using var session = new HwpSession();
-                new AnswerSheetRenderer(session).Render(exam, new TextStyle());
+                new AnswerSheetRenderer(session).Render(exam, new TextStyle(), FormRendering.LoadEssay(formDir));
                 if (pdf) session.SaveAs(Path.ChangeExtension(ans, ".pdf"), HwpFormat.Pdf, password); // 암호 전에 PDF
                 session.SaveAs(ans, HwpFormat.Hwp, password);
             });

@@ -1,3 +1,4 @@
+using TestMaker.Core.Forms;
 using TestMaker.Core.Models;
 using TestMaker.Core.Templates;
 
@@ -8,8 +9,10 @@ public sealed class AnswerSheetRenderer(HwpSession session)
 {
     readonly HwpWriter w = new(session);
 
-    public void Render(Exam exam, TextStyle baseStyle)
+    /// <param name="essay">시험지 양식의 서술형 견본. 있으면 서술형 번호를 시험지처럼 따로 매긴다.</param>
+    public void Render(Exam exam, TextStyle baseStyle, EssayProto? essay = null)
     {
+        var numbered = AnswerNumbering.Of(exam, essay);
         session.NewDocument();
         w.PageSetup(new PageProfile());
         var body = new TextStyle { FontHangul = baseStyle.FontHangul, FontLatin = baseStyle.FontLatin, SizePt = 10 };
@@ -24,31 +27,29 @@ public sealed class AnswerSheetRenderer(HwpSession session)
         w.BreakPara();
 
         // 본문 폭 180mm에서 표 바깥 여백을 뺀 만큼
-        double[] widths = [14, 20, 120, 20];
+        double[] widths = [22, 18, 116, 18];
         w.BeginTable(exam.Questions.Count + 2, widths);
         Row(["번호", "유형", "정답", "배점"], bold: true, first: true);
-        for (int i = 0; i < exam.Questions.Count; i++)
-        {
-            var q = exam.Questions[i];
-            Row([(i + 1).ToString(), TypeName(q.Type), AnswerOf(q), Format.Points(q.TotalPoints)], bold: false, first: false);
-        }
+        // 유형 이름도 양식을 따른다("논술형 1" → 논술형).
+        var essayName = essay?.NumberFormat.Contains("논술") == true ? "논술형" : "서술형";
+        foreach (var (q, label, no) in numbered)
+            Row([label, q.Type == QuestionType.Essay ? essayName : TypeName(q.Type), AnswerOf(q, essay, no), Format.Points(q.TotalPoints)], bold: false, first: false);
         Row(["", "", "합계", Format.Points(exam.TotalPoints)], bold: true, first: false);
         w.ExitTable();
 
-        var explained = exam.Questions.Select((q, i) => (q, n: i + 1))
-            .Where(x => !string.IsNullOrWhiteSpace(x.q.Explanation)).ToList();
+        var explained = numbered.Where(x => !string.IsNullOrWhiteSpace(x.Question.Explanation)).ToList();
         if (explained.Count == 0) return;
 
         w.BreakPara(); w.BreakPara();
         w.ParaShape(new ParaStyle { Align = ParaAlign.Left });
         w.CharShape(body.With(bold: true).Sized(12));
         w.Text("해설");
-        foreach (var (q, n) in explained)
+        foreach (var (q, label, _) in explained)
         {
             w.BreakPara();
             w.ParaShape(new ParaStyle { Align = ParaAlign.Justify, LeftMarginPt = 0, IndentPt = -14, SpaceBeforePt = 4 });
             w.CharShape(body.With(bold: true));
-            w.Text($"{n}. ");
+            w.Text($"{label}. ");
             w.Rich(q.Explanation!, body);
         }
 
@@ -71,10 +72,10 @@ public sealed class AnswerSheetRenderer(HwpSession session)
         _ => "서술형",
     };
 
-    static string AnswerOf(Question q) => q.Type == QuestionType.MultipleChoice
+    static string AnswerOf(Question q, EssayProto? essay, int no) => q.Type == QuestionType.MultipleChoice
         ? string.Join(", ", q.Answer.Select(Format.ChoiceMark))
         : q.SubQuestions.Count > 0
-            ? string.Join("\n", q.SubQuestions.Select((s, k) => $"({k + 1}) {s.AnswerText} [{Format.Points(s.Points)}점]"))
+            ? string.Join("\n", q.SubQuestions.Select((s, k) => $"{(essay is null ? $"({k + 1}) " : string.Format(essay.SubNumberFormat, no, k + 1))}{s.AnswerText} [{Format.Points(s.Points)}점]"))
             : q.AnswerText ?? "";
 }
 

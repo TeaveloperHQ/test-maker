@@ -122,7 +122,7 @@ static int Render(string path, string[] rest)
     {
         var answers = Path.Combine(Path.GetDirectoryName(output)!, Path.GetFileNameWithoutExtension(output) + "_정답" + Path.GetExtension(output));
         using var session = new HwpSession();
-        new AnswerSheetRenderer(session).Render(exam, new TextStyle());
+        new AnswerSheetRenderer(session).Render(exam, new TextStyle(), FormRendering.LoadEssay(formDir));
         if (opts.Has("--pdf")) session.SaveAs(Path.ChangeExtension(answers, ".pdf"), HwpFormat.Pdf, password); // 암호 전에 PDF
         session.SaveAs(answers, HwpSession.FormatOf(answers), password);
         Console.WriteLine($"정답지: {answers}");
