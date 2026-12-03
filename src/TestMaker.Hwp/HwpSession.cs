@@ -78,6 +78,16 @@ public sealed class HwpSession : IDisposable
         return Path.Combine(workDir, $"f{++workSeq}{extension}");
     }
 
+    /// <summary>한글이 읽을 파일(그림 등)을 임시 폴더 사본 경로로 바꾼다. 이미 임시 폴더면 그대로.</summary>
+    public string Readable(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (InTemp(full)) return full;
+        var copy = WorkPath(Path.GetExtension(full));
+        File.Copy(full, copy);
+        return copy;
+    }
+
     static bool InTemp(string fullPath) =>
         fullPath.StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase);
 

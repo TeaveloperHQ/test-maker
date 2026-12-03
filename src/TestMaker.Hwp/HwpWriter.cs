@@ -227,7 +227,8 @@ public sealed class HwpWriter(HwpSession session)
     public void Picture(string path, double widthMm, double heightMm)
     {
         ParagraphEmpty = false;
-        var ctrl = hwp.InsertPicture(Path.GetFullPath(path), true, 1, false, false, 0, widthMm, heightMm);
+        // 사용자 폴더의 그림을 바로 넣으면 한글 보안 확인창이 떠 숨김 창이 멈춘다(2026-12-03 실측) → 임시 사본으로.
+        var ctrl = hwp.InsertPicture(session.Readable(path), true, 1, false, false, 0, widthMm, heightMm);
         if (ctrl is null) throw new IOException($"그림을 넣지 못했습니다: {path}");
         var props = ctrl.Properties;
         props.SetItem("TreatAsChar", true);
