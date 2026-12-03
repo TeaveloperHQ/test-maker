@@ -155,6 +155,8 @@ public sealed class FormAssembler
             {
                 case QuestionType.MultipleChoice: list.AddRange(Choices(q)); break;
                 case QuestionType.Essay: list.AddRange(EssayBody(q, form.Essay is not null ? essayNo : n)); break;
+                // 단답형: 선택형 번호에 이어 쓰고, 답 줄만 둔다.
+                case QuestionType.ShortAnswer: list.AddRange(AnswerLines(q)); break;
             }
         }
         // 꼬리(확인 사항 상자 등)와 마지막 문항 사이도 문항 간격만큼 띄운다.
@@ -203,9 +205,27 @@ public sealed class FormAssembler
             yield return Para(sub, runs);
         }
 
+        foreach (var p in AnswerLines(q)) yield return p;
+    }
+
+    /// <summary>
+    /// 답 쓰는 줄. 견본("∘ ____")이 있으면 앞 <see cref="Question.AnswerBullets"/>줄에만 "∘"를 두고
+    /// 나머지 줄은 기호를 뗀 밑줄만(학교 지침: 요구하는 답 하나에 기호 하나). 견본이 없으면 빈 줄.
+    /// </summary>
+    IEnumerable<XElement> AnswerLines(Question q)
+    {
         var line = form.Essay?.HasAnswerLine == true ? boxes.Element("answerLine")?.Element(Hp + "p") : null;
-        for (int l = 0; l < q.AnswerLines; l++)
-            yield return line is not null ? new XElement(line) : Empty(form.Spacer);
+        int bullets = Math.Max(1, q.AnswerBullets ?? Math.Max(1, q.SubQuestions.Count));
+        int lines = Math.Max(q.AnswerLines, line is null ? 0 : bullets);
+        for (int l = 0; l < lines; l++)
+        {
+            if (line is null) { yield return Empty(form.Spacer); continue; }
+            var p = new XElement(line);
+            if (l >= bullets)
+                foreach (var x in p.Descendants(Hp + "t").SelectMany(t => t.Nodes().OfType<XText>()).ToList())
+                    x.Value = x.Value.Replace("∘", "").TrimStart();
+            yield return p;
+        }
     }
 
     // ── 선택지 ───────────────────────────────────────────────

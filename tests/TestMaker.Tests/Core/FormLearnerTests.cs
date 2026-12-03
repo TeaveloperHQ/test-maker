@@ -152,6 +152,34 @@ public sealed class FormLearnerTests : IDisposable
         Assert.Contains("2-2. 둘째 물음 [3점]", text);
     }
 
+    /// <summary>답 줄의 "∘"는 요구하는 답 수만큼만(나머지 줄은 밑줄만). 단답형도 답 줄을 받는다.</summary>
+    [Fact]
+    public void Answer_lines_bullet_only_as_many_as_required()
+    {
+        var formDir = Path.Combine(AppContext.BaseDirectory, "forms", "default");
+        var form = Serialization(formDir);
+        Assert.True(form.Essay?.HasAnswerLine);
+        var exam = new Exam
+        {
+            Info = new ExamInfo { Title = "시험", Subject = "과학" },
+            Questions =
+            [
+                new Question { Type = QuestionType.ShortAnswer, Stem = "이름을 쓰시오.", Points = 2 },
+                new Question { Type = QuestionType.Essay, Stem = "까닭을 서술하시오.", Points = 3, AnswerLines = 3 },
+                new Question { Type = QuestionType.Essay, Stem = "두 가지를 쓰시오.", Points = 3, AnswerLines = 2, AnswerBullets = 2 },
+            ],
+        };
+        var output = Path.Combine(dir, "lines.hwpx");
+        FormAssembler.Assemble(exam, form, formDir, null, output, original: false);
+
+        var section = Hx.Load(output, Hx.SectionPart);
+        var proto = System.Xml.Linq.XDocument.Load(Path.Combine(formDir, "boxes.xml")).Root!.Element("answerLine")!.Element(Hp + "p")!;
+        var style = (string?)proto.Attribute("styleIDRef");
+        var lines = section.Descendants(Hp + "p").Where(p => (string?)p.Attribute("styleIDRef") == style).Select(Hx.Text).ToList();
+        Assert.Equal(6, lines.Count);   // 1 + 3 + 2
+        Assert.Equal(["∘", "∘", "", "", "∘", "∘"], lines.Select(t => t.Trim()));
+    }
+
     static ExamForm Serialization(string formDir) =>
         TestMaker.Core.Serialization.JsonStore.Load<ExamForm>(Path.Combine(formDir, ExamForm.FileName));
 

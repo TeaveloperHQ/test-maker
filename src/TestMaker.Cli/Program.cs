@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using TestMaker.Ai;
 using TestMaker.Core.Forms;
 using TestMaker.Core.Models;
@@ -22,7 +22,7 @@ const string Usage = """
           학교 문서에서 양식을 학습한다. 첫 파일(보통 학교 양식 파일)에서 스타일·번호·상자 견본을,
           --also로 준 실제 시험지에서 문항 간격 같은 실제 사용 방식을 배운다. 원본 파일은 바꾸지 않는다.
 
-      render <시험.json> [-t 양식폴더] [-o 출력.hwp|.hwpx] [--pdf] [--student-only] [--answers] [--show] [--password 암호]
+      render <시험.json> [-t 양식폴더] [-o 출력.hwp|.hwpx] [--pdf] [--student-only] [--answers] [--split-answers] [--show] [--password 암호]
           시험지를 만든다. 학생용과 원안지(정답 형광펜)를 함께 만든다.
           -t가 없으면 내장 기본 양식(forms/default).
           --pdf           같은 이름의 PDF도 저장
@@ -42,6 +42,7 @@ const string Usage = """
           결과 하나(예: q03/2)를 요청대로 Claude에게 고쳐 받아 그 자리에 저장한다(Claude Code 필요).
 
       build-default-form <폴더>
+      build-practice-form <폴더> <교표 그림>   예상문제 양식(A4, 교표 머리). 배포용 .hwp는 폴더의 상위에
           (개발용) 내장 기본 양식을 한글로 다시 만든다. 저장소의 forms/default를 갱신할 때 쓴다.
     """;
 
@@ -54,6 +55,7 @@ try
         ["render", var path, .. var rest] => Render(path, rest),
         ["learn", var src, var dir, .. var rest] => Learn(src, dir, rest),
         ["build-default-form", var dir] => BuildDefaultForm(dir),
+        ["build-practice-form", var dir, var emblem] => BuildPracticeForm(dir, emblem),
         ["author", var dir, .. var rest] when rest.Length > 0 => await Author(dir, rest),
         ["originals", var dir, .. var names] => await Originals(dir, names),
         ["revise", var dir, var key, .. var words] when words.Length > 0 => await Revise(dir, key, string.Join(" ", words)),
@@ -94,7 +96,7 @@ static int Check(string path)
 
 static int Render(string path, string[] rest)
 {
-    var opts = Options.Parse(rest, valued: ["-t", "-o", "--password"], flags: ["--pdf", "--answers", "--show", "--student-only"]);
+    var opts = Options.Parse(rest, valued: ["-t", "-o", "--password"], flags: ["--pdf", "--answers", "--split-answers", "--show", "--student-only"]);
     var password = opts.Value("--password");
     if (password is not null && password.Length < HwpSession.MinPasswordLength)
     {
@@ -118,14 +120,21 @@ static int Render(string path, string[] rest)
     var files = FormRendering.Render(exam, formDir, examDir, output, original: !opts.Has("--student-only"), pdf: opts.Has("--pdf"), visible: opts.Has("--show"), password: password);
     foreach (var f in files) Console.WriteLine($"{f.Path} ({f.Pages}쪽)");
 
-    if (opts.Has("--answers"))
+    // --answers: 정답표+해설 한 파일(교사용). --split-answers: 정답지(칸표)와 해설지(문항별 정답·해설)를 따로.
+    var sheets = new List<(string Suffix, AnswerSheetPart Part)>();
+    if (opts.Has("--answers")) sheets.Add(("_정답", AnswerSheetPart.Both));
+    if (opts.Has("--split-answers")) { sheets.Add(("_정답", AnswerSheetPart.Answers)); sheets.Add(("_해설", AnswerSheetPart.Explanations)); }
+    if (sheets.Count > 0)
     {
-        var answers = Path.Combine(Path.GetDirectoryName(output)!, Path.GetFileNameWithoutExtension(output) + "_정답" + Path.GetExtension(output));
         using var session = new HwpSession();
-        new AnswerSheetRenderer(session).Render(exam, new TextStyle(), FormRendering.LoadEssay(formDir));
-        if (opts.Has("--pdf")) session.SaveAs(Path.ChangeExtension(answers, ".pdf"), HwpFormat.Pdf, password); // 암호 전에 PDF
-        session.SaveAs(answers, HwpSession.FormatOf(answers), password);
-        Console.WriteLine($"정답지: {answers}");
+        foreach (var (suffix, part) in sheets.DistinctBy(x => x.Suffix + x.Part))
+        {
+            var file = Path.Combine(Path.GetDirectoryName(output)!, Path.GetFileNameWithoutExtension(output) + suffix + (part == AnswerSheetPart.Both && sheets.Count > 1 ? "및해설" : "") + Path.GetExtension(output));
+            new AnswerSheetRenderer(session).Render(exam, new TextStyle(), FormRendering.LoadEssay(formDir), part);
+            if (opts.Has("--pdf")) session.SaveAs(Path.ChangeExtension(file, ".pdf"), HwpFormat.Pdf, password); // 암호 전에 PDF
+            session.SaveAs(file, HwpSession.FormatOf(file), password);
+            Console.WriteLine($"{(part == AnswerSheetPart.Explanations ? "해설지" : "정답지")}: {file}");
+        }
     }
     if (password is not null) Console.WriteLine("모든 파일에 여는 암호를 걸었습니다.");
     return 0;
@@ -201,6 +210,17 @@ static async Task<int> FindMore(string dir, string name, string hint)
     var found = await a.FindQuestionsAsync(m => Console.WriteLine($"  … {m}"), more: src, hint: hint);
     foreach (var q in found) Console.WriteLine($"{q.Id}: {q.Number}번 · {q.Summary}");
     Console.WriteLine($"더 찾은 문항 {found.Count}개");
+    return 0;
+}
+
+/// <summary>예상문제 양식(A4, 교표 머리)을 만든다. 교표 그림은 학교 자료라 저장소 밖 경로로 받는다.</summary>
+static int BuildPracticeForm(string dir, string emblem)
+{
+    if (!File.Exists(emblem)) { Console.Error.WriteLine($"교표 그림이 없습니다: {emblem}"); return 1; }
+    var r = DefaultFormBuilder.Build(dir, FormDesign.Practice(Path.GetFullPath(emblem)), m => Console.WriteLine($"  … {m}"));
+    Console.WriteLine($"예상문제 양식을 만들었습니다: {Path.GetFullPath(dir)}");
+    Console.WriteLine($"  단 폭 {r.Form.ColumnWidthMm} mm, 선택지 배치: {string.Join(", ", r.Form.ChoiceLayouts)}");
+    foreach (var n in r.Form.Notes) Console.WriteLine($"  참고: {n}");
     return 0;
 }
 

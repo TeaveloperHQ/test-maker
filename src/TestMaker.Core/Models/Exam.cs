@@ -93,6 +93,11 @@ public sealed class Question
 
     /// <summary>서술형 답란 줄 수(양식에 "∘ ____" 같은 답 줄 견본이 있으면 그 줄을, 없으면 빈 줄을 넣는다).</summary>
     public int AnswerLines { get; set; } = 1;
+    /// <summary>
+    /// 답 줄 앞 "∘" 기호 수 = 문항이 요구하는 답의 개수(학교 지침: 요구 조건 하나에 기호 하나).
+    /// 비우면 소문항 수(없으면 1). 나머지 줄은 기호 없는 밑줄만.
+    /// </summary>
+    public int? AnswerBullets { get; set; }
 
     /// <summary>서술형 &lt;조 건&gt; 상자. 제목은 Title(기본 "&lt;조 건&gt;").</summary>
     public BoxContent? Conditions { get; set; }

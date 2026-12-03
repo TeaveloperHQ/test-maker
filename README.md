@@ -73,6 +73,9 @@ dotnet run --project src/TestMaker.Cli -- check 기말고사.json
 # 3) 출력: 기말고사.hwp(학생용) + 기말고사_원안지.hwp(정답 형광펜) [+PDF, +정답지]
 dotnet run --project src/TestMaker.Cli -- render 기말고사.json -t forms/우리학교 --pdf --answers
 #    --password 암호 를 붙이면 만든 파일(한글·PDF) 모두에 여는 암호를 겁니다.
+
+# 4) 예상문제 양식(A4, 학교 교표 머리 — 정기시험지와 헷갈리지 않게): 교표 그림은 학교 자료라 직접 지정
+dotnet run --project src/TestMaker.Cli -- build-practice-form "문서/TestMaker/양식/예상문제(A4)" 교표.jpg
 ```
 
 ## 양식을 어떻게 소화하나

@@ -1,4 +1,5 @@
 ﻿using System.IO.Compression;
+using TestMaker.Core;
 using TestMaker.Core.Forms;
 using TestMaker.Core.Templates;
 
@@ -14,42 +15,88 @@ namespace TestMaker.Hwp;
 /// 번호 체계: 문항 1. → 선택지 ① → 보기 ㄱ.  (5행 선택지만 자동번호, 2·3행은 원문자 직접 입력 + 칸에 맞춘 탭)
 /// 머리 부분: 학교 지필평가형(결재란, 시험명·과목 상자, 유의사항). 학교마다 다르므로 학교 양식은 학습해서 쓴다.
 /// </summary>
+/// <summary>양식의 판형·글꼴·머리 부분. 견본 문항과 스타일 짜임은 모든 양식이 같다.</summary>
+public sealed record FormDesign
+{
+    public required string Name { get; init; }
+    public required PageProfile Page { get; init; }
+    public ColumnProfile Columns { get; init; } = new() { Count = 2, GapMm = 8, Line = true };
+    public string Font { get; init; } = "한양신명조";
+    public double BodyPt { get; init; } = 11;
+    /// <summary>배포용 .hwp 파일 이름(양식 폴더의 상위 폴더에 쓴다). 없으면 만들지 않는다.</summary>
+    public string? DistributionFile { get; init; }
+    /// <summary>배포용 파일에서 자리표시 대신 넣을 예시 글.</summary>
+    public (string Token, string Text)[] DistributionText { get; init; } = [];
+    /// <summary>예상문제지 머리 부분(교표 + 제목 + 이름 칸). null이면 학교 지필평가형(결재란·시험명 상자·유의사항).</summary>
+    public string? EmblemPath { get; init; }
+
+    /// <summary>표준 시험지(B4 257×364mm, 좌우 19mm·위아래 10mm, 2단 간격 8mm → 단 폭 105.5mm: 학교 지필평가 시험지와 같은 값).</summary>
+    public static readonly FormDesign Standard = new()
+    {
+        Name = "표준(B4)",
+        Page = new()
+        {
+            WidthMm = 257, HeightMm = 364,
+            MarginLeftMm = 19, MarginRightMm = 19, MarginTopMm = 10, MarginBottomMm = 10, HeaderMm = 11, FooterMm = 10,
+        },
+        DistributionFile = DefaultFormBuilder.DistributionFile,
+        DistributionText =
+        [
+            ("{{제목}}", "○○○○학년도 ○학기 ○차 지필평가"),
+            ("{{과목띄움}}", "과    목"),
+            ("{{학년}}", "○학년"),
+            ("{{일시}}", "○○○○년 ○월 ○일 ○교시"),
+            ("{{학교}}", "○○중학교"),
+            ("{{쪽수}}", "○"),
+            ("{{문항수}}", "○○"),
+            ("{{총점}}", "100"),
+        ],
+    };
+
+    /// <summary>
+    /// 예상문제지(A4 2단, 단 폭 86mm). 정기시험지(B4)와 판형·머리 모양이 달라 섞이지 않는다.
+    /// 교표 그림은 학교 자료라 저장소에 두지 않고 만들 때 경로로 받는다.
+    /// </summary>
+    public static FormDesign Practice(string emblemPath) => new()
+    {
+        Name = "예상문제(A4)",
+        Page = new()
+        {
+            WidthMm = 210, HeightMm = 297,
+            MarginLeftMm = 15, MarginRightMm = 15, MarginTopMm = 12, MarginBottomMm = 12, HeaderMm = 8, FooterMm = 8,
+        },
+        BodyPt = 10.5,
+        EmblemPath = emblemPath,
+        DistributionFile = "예상문제 양식(A4).hwp",
+        DistributionText =
+        [
+            ("{{제목}}", "○○○○학년도 ○학기 ○차 정기시험 대비"),
+            ("{{학년}}", "○학년"),
+            ("{{과목}}", "과목"),
+            ("{{학교}}", "○○중학교"),
+            ("{{문항수}}", "○○"),
+        ],
+    };
+}
+
 public static class DefaultFormBuilder
 {
     public const string DistributionFile = "표준 시험지 양식(B4).hwp";
-    const string Font = "한양신명조";
-    const double BodyPt = 11;
-
-    // B4 257×364mm, 좌우 19mm·위아래 10mm, 2단 간격 8mm → 단 폭 105.5mm (학교 지필평가 시험지와 같은 값)
-    static readonly PageProfile Page = new()
-    {
-        WidthMm = 257, HeightMm = 364,
-        MarginLeftMm = 19, MarginRightMm = 19, MarginTopMm = 10, MarginBottomMm = 10, HeaderMm = 11, FooterMm = 10,
-    };
-    static readonly ColumnProfile Columns = new() { Count = 2, GapMm = 8, Line = true };
+    /// <summary>예상문제지 머리의 초록색(늘 푸른 소나무 빛).</summary>
+    const string Green = "#1B6B3A";
     const int StemHang = 1650;    // 문항 번호 자리(11pt 글자 "10." 너비 정도)
     const int ChoiceHang = 1400;  // ① 자리
     const int ViewHang = 1650;    // ㄱ. 자리
     const int EssayHang = 5200;   // "서술형 1>" 자리
     const int SubHang = 2600;     // "2-1." 자리
 
-    static readonly TextStyle Body = new() { FontHangul = Font, FontLatin = Font, SizePt = BodyPt };
-
-    /// <summary>배포용 파일에서 자리표시 대신 넣을 예시 글.</summary>
-    static readonly (string Token, string Text)[] DistributionText =
-    [
-        ("{{제목}}", "○○○○학년도 ○학기 ○차 지필평가"),
-        ("{{과목띄움}}", "과    목"),
-        ("{{학년}}", "○학년"),
-        ("{{일시}}", "○○○○년 ○월 ○일 ○교시"),
-        ("{{학교}}", "○○중학교"),
-        ("{{쪽수}}", "○"),
-        ("{{문항수}}", "○○"),
-        ("{{총점}}", "100"),
-    ];
+    static TextStyle BodyOf(FormDesign d) => new() { FontHangul = d.Font, FontLatin = d.Font, SizePt = d.BodyPt };
 
     /// <param name="formDir">내장 양식 폴더(forms/default). 배포용 .hwp는 그 상위 폴더에 쓴다.</param>
-    public static FormLearnResult Build(string formDir, Action<string>? log = null)
+    public static FormLearnResult Build(string formDir, Action<string>? log = null) => Build(formDir, FormDesign.Standard, log);
+
+    /// <param name="formDir">만들 양식 폴더. 배포용 .hwp는 그 상위 폴더에 쓴다.</param>
+    public static FormLearnResult Build(string formDir, FormDesign design, Action<string>? log = null)
     {
         var work = Directory.CreateTempSubdirectory("testmaker_defaultform_").FullName;
         try
@@ -62,11 +109,11 @@ public static class DefaultFormBuilder
 
             var styled = Path.Combine(work, "styled.hwpx");
             File.Copy(blank, styled);
-            var ids = AddStyles(styled);
+            var ids = AddStyles(styled, design);
 
             var source = Path.Combine(work, "standard.hwpx");
             session.Open(styled);
-            WriteSample(new HwpWriter(session), ids, log ?? (_ => { }));
+            WriteSample(new HwpWriter(session), ids, design, work, log ?? (_ => { }));
             session.SaveAs(source, HwpFormat.Hwpx); // 앱용: {{자리표시}} 그대로
             session.NewDocument();
 
@@ -78,14 +125,14 @@ public static class DefaultFormBuilder
             // 배포용: 앱 없이 쓰는 선생님이 바로 고쳐 쓰도록 자리표시를 예시 글로 바꿔 저장
             session.Open(source);
             var w = new HwpWriter(session);
-            foreach (var (token, text) in DistributionText) w.ReplaceAll(token, text);
-            var dist = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(formDir))!, DistributionFile);
-            session.SaveAs(dist, HwpFormat.Hwp);
+            foreach (var (token, text) in design.DistributionText) w.ReplaceAll(token, text);
+            if (design.DistributionFile is { } file)
+                session.SaveAs(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(formDir))!, file), HwpFormat.Hwp);
             session.NewDocument();
 
-            var result = FormLearner.Learn(source, [], "표준(B4)");
-            result.Form.LearnedFrom = [DistributionFile];
-            if (Directory.Exists(formDir)) Directory.Delete(formDir, recursive: true);
+            var result = FormLearner.Learn(source, [], design.Name);
+            result.Form.LearnedFrom = [design.DistributionFile ?? design.Name];
+            Folders.Delete(formDir);   // OneDrive가 읽기 전용으로 표시한 폴더도 지운다
             result.Save(formDir);
             session.Open(Path.Combine(formDir, ExamForm.BaseFile)); // 열리는지 확인
             return result;
@@ -144,8 +191,9 @@ public static class DefaultFormBuilder
     sealed record StyleIds(int Stem, int Cont, int ChoiceAuto, int Choice5, int Choice3, int Choice2, int View, int ViewTitle, int Passage, int Figure, int Group,
         int Essay, int EssaySub, int Condition, int AnswerLine);
 
-    static StyleIds AddStyles(string hwpx)
+    static StyleIds AddStyles(string hwpx, FormDesign d)
     {
+        var Page = d.Page; var Columns = d.Columns; var Font = d.Font; var BodyPt = d.BodyPt;
         using var zip = ZipFile.Open(hwpx, ZipArchiveMode.Update);
         var doc = Hx.Load(zip, Hx.HeaderPart);
         var h = new HeaderInfo(doc);
@@ -201,8 +249,9 @@ public static class DefaultFormBuilder
     }
 
     /// <summary>머리 부분(학교 지필평가형)과 견본 문항(학습기가 역할별 견본을 뽑을 수 있는 구성), 꼬리(확인 사항).</summary>
-    static void WriteSample(HwpWriter w, StyleIds s, Action<string> log)
+    static void WriteSample(HwpWriter w, StyleIds s, FormDesign d, string work, Action<string> log)
     {
+        var Page = d.Page; var Columns = d.Columns; var Body = BodyOf(d);
         double bodyMm = Page.BodyWidthMm - 2;
         double colMm = Columns.ColumnWidthMm(Page);
         double boxMm = colMm - StemHang / 100.0 * 0.3528 - 2;
@@ -210,55 +259,58 @@ public static class DefaultFormBuilder
         w.PageSetup(Page);
         log("쪽 설정"); w.PageNumber(); log("쪽 번호");
 
-        // ── 머리 부분: 결재란 ──
         var small = Body.Sized(10);
-        w.ParaShape(new ParaStyle { Align = ParaAlign.Center, LineSpacingPercent = 130 });
-        // 첫 줄: 칸 이름, 둘째 줄: 서명 칸(출제교사 칸에는 "(인)" 자리)
-        w.BeginTable(2, [24, 80, 28, 28, 28, 28]);
-        string[] head = ["출제교사", "", "계", "부 장", "교 감", "교 장"];
-        string[] sign = ["", "(인)                    (인)", "", "", "", ""];
-        for (int i = 0; i < head.Length * 2; i++)
+        if (d.EmblemPath is { } emblem) PracticeHead(w, d, emblem, work, log);
+        else
         {
-            if (i > 0) w.NextCell();
+            // ── 머리 부분: 결재란 ──
             w.ParaShape(new ParaStyle { Align = ParaAlign.Center, LineSpacingPercent = 130 });
-            w.CharShape(small);
-            var text = i < head.Length ? head[i] : sign[i - head.Length];
-            if (i >= head.Length) w.BreakPara(); // 서명 칸 높이
-            w.Text(text);
+            // 첫 줄: 칸 이름, 둘째 줄: 서명 칸(출제교사 칸에는 "(인)" 자리)
+            w.BeginTable(2, [24, 80, 28, 28, 28, 28]);
+            string[] head = ["출제교사", "", "계", "부 장", "교 감", "교 장"];
+            string[] sign = ["", "(인)                    (인)", "", "", "", ""];
+            for (int i = 0; i < head.Length * 2; i++)
+            {
+                if (i > 0) w.NextCell();
+                w.ParaShape(new ParaStyle { Align = ParaAlign.Center, LineSpacingPercent = 130 });
+                w.CharShape(small);
+                var text = i < head.Length ? head[i] : sign[i - head.Length];
+                if (i >= head.Length) w.BreakPara(); // 서명 칸 높이
+                w.Text(text);
+            }
+            w.ExitTable();
+
+            log("결재란");
+            // ── 시험명·과목 상자 ──
+            w.ParaShape(new ParaStyle { Align = ParaAlign.Center, LineSpacingPercent = 150 });
+            w.BeginTable(1, [bodyMm]);
+            w.ParaShape(new ParaStyle { Align = ParaAlign.Center, LineSpacingPercent = 150 });
+            w.CharShape(Body.With(bold: true).Sized(13));
+            w.Text("{{제목}}");
+            w.BreakPara();
+            w.CharShape(Body.With(bold: true).Sized(22));
+            w.Text("{{학년}}  {{과목띄움}}");
+            w.BreakPara();
+            w.CharShape(Body.With(bold: true));
+            w.Text("{{일시}}        {{학교}}   {{학년}} (    )반 (    )번   성명 (                    )");
+            w.ExitTable();
+
+            log("제목 상자"); w.Columns(Columns); log("다단");
+
+            // ── 유의사항 상자(1단 위) ──
+            w.ParaShape(new ParaStyle { Align = ParaAlign.Left });
+            w.BeginTable(1, [colMm - 2]);
+            w.ParaShape(new ParaStyle { Align = ParaAlign.Left, LeftMarginPt = 12, IndentPt = -12, LineSpacingPercent = 140 });
+            w.CharShape(small.With(bold: true));
+            w.Text("※ 답안지에 학년, 반, 번호, 성명을 정확히 표기하시오.");
+            w.BreakPara();
+            w.Text("※ 선택형 문제의 답을 골라 답안지의 해당란에 표기하시오.");
+            w.BreakPara();
+            w.Text("※ 시험지 {{쪽수}}쪽, {{문항수}}문항, {{총점}}점 만점입니다. 문항에 따라 배점이 다릅니다.");
+            w.ExitTable();
+            Tag(w, s.Cont);
+            w.BreakPara();
         }
-        w.ExitTable();
-
-        log("결재란");
-        // ── 시험명·과목 상자 ──
-        w.ParaShape(new ParaStyle { Align = ParaAlign.Center, LineSpacingPercent = 150 });
-        w.BeginTable(1, [bodyMm]);
-        w.ParaShape(new ParaStyle { Align = ParaAlign.Center, LineSpacingPercent = 150 });
-        w.CharShape(Body.With(bold: true).Sized(13));
-        w.Text("{{제목}}");
-        w.BreakPara();
-        w.CharShape(Body.With(bold: true).Sized(22));
-        w.Text("{{학년}}  {{과목띄움}}");
-        w.BreakPara();
-        w.CharShape(Body.With(bold: true));
-        w.Text("{{일시}}        {{학교}}   {{학년}} (    )반 (    )번   성명 (                    )");
-        w.ExitTable();
-
-        log("제목 상자"); w.Columns(Columns); log("다단");
-
-        // ── 유의사항 상자(1단 위) ──
-        w.ParaShape(new ParaStyle { Align = ParaAlign.Left });
-        w.BeginTable(1, [colMm - 2]);
-        w.ParaShape(new ParaStyle { Align = ParaAlign.Left, LeftMarginPt = 12, IndentPt = -12, LineSpacingPercent = 140 });
-        w.CharShape(small.With(bold: true));
-        w.Text("※ 답안지에 학년, 반, 번호, 성명을 정확히 표기하시오.");
-        w.BreakPara();
-        w.Text("※ 선택형 문제의 답을 골라 답안지의 해당란에 표기하시오.");
-        w.BreakPara();
-        w.Text("※ 시험지 {{쪽수}}쪽, {{문항수}}문항, {{총점}}점 만점입니다. 문항에 따라 배점이 다릅니다.");
-        w.ExitTable();
-        Tag(w, s.Cont);
-        w.BreakPara();
-
         log("유의사항");
         // ── 견본 문항 ──
         // 1번: 자료 상자 → 이어지는 발문 → <보기> → 2행(3+2) 선택지
@@ -378,11 +430,58 @@ public static class DefaultFormBuilder
         w.BeginTable(1, [colMm - 2]);
         w.ParaShape(new ParaStyle { Align = ParaAlign.Left, LineSpacingPercent = 150 });
         w.CharShape(Body.With(bold: true));
-        w.Text("* 확인 사항");
+        w.Text(d.EmblemPath is null ? "* 확인 사항" : "* 다 풀었으면");
         w.BreakPara();
         w.CharShape(Body);
-        w.Text("답안지의 해당란에 필요한 내용을 정확히 기입(표기)했는지 확인하시오.");
+        w.Text(d.EmblemPath is null
+            ? "답안지의 해당란에 필요한 내용을 정확히 기입(표기)했는지 확인하시오."
+            : "틀린 문항은 해설을 보고 다시 풀어 보세요. 헷갈리는 개념은 교과서에서 다시 확인하세요.");
         w.ExitTable();
+    }
+
+    /// <summary>
+    /// 예상문제지 머리: [교표 | 시험 대비 제목·"학년 과목 예상문제" | 반·번호·이름] 한 줄 상자,
+    /// 그 아래 정기시험지와 헷갈리지 않도록 안내 한 줄. 그다음부터 2단.
+    /// </summary>
+    static void PracticeHead(HwpWriter w, FormDesign d, string emblem, string work, Action<string> log)
+    {
+        var Body = BodyOf(d);
+        double bodyMm = d.Page.BodyWidthMm - 2;
+        // 한글은 임시 폴더 밖 파일을 넣을 때 보안 확인 창을 띄울 수 있어 작업 폴더로 복사해 넣는다.
+        var pic = Path.Combine(work, "emblem" + Path.GetExtension(emblem));
+        File.Copy(emblem, pic, overwrite: true);
+        const double emblemMm = 19;
+        double nameMm = 56;
+        w.ParaShape(new ParaStyle { Align = ParaAlign.Center, LineSpacingPercent = 130 });
+        w.BeginTable(1, [emblemMm + 6, bodyMm - emblemMm - 6 - nameMm, nameMm]);
+        w.ParaShape(new ParaStyle { Align = ParaAlign.Center, LineSpacingPercent = 100 });
+        w.Picture(pic, emblemMm, emblemMm);
+        w.NextCell();
+        w.ParaShape(new ParaStyle { Align = ParaAlign.Center, LineSpacingPercent = 140 });
+        w.CharShape(Body.With(bold: true).Sized(11).Colored(Green));
+        w.Text("{{제목}}");
+        w.BreakPara();
+        w.CharShape(Body.With(bold: true).Sized(20));
+        w.Text("{{학년}} {{과목}} ");
+        w.CharShape(Body.With(bold: true).Sized(20).Colored(Green));
+        w.Text("예상문제");
+        w.BreakPara();
+        w.CharShape(Body.Sized(9.5));
+        w.Text("{{학교}}  ·  {{문항수}}문항");
+        w.NextCell();
+        w.ParaShape(new ParaStyle { Align = ParaAlign.Left, LeftMarginPt = 4, LineSpacingPercent = 190 });
+        w.CharShape(Body.Sized(10.5));
+        w.Text("(      )반  (      )번");
+        w.BreakPara();
+        w.Text("이름 (              )");
+        w.ExitTable();
+        log("교표 머리");
+        w.ParaShape(new ParaStyle { Align = ParaAlign.Center, LineSpacingPercent = 160 });
+        w.CharShape(Body.Sized(9.5).Colored(Green));
+        w.Text("※ 정기시험 대비 연습용 예상문제입니다. 실제 시험지와 문항·배점이 다릅니다.");
+        w.BreakPara();
+        w.Columns(d.Columns);
+        log("다단");
     }
 
     /// <summary>문단 맨 앞에 스타일 표시를 남긴다. 스타일은 저장 뒤 XML에서 지정한다(<see cref="StyleTags"/>).</summary>
