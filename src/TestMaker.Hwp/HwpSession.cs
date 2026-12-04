@@ -126,7 +126,8 @@ public sealed class HwpSession : IDisposable
         // 한글은 항상 임시 폴더의 새 파일에 저장한다(보안 확인 창·덮어쓰기 확인 창을 피함).
         // 암호 PDF도 임시 폴더에서 암호화한 뒤 옮긴다(암호 없는 사본이 사용자 폴더·OneDrive에 잠깐이라도 생기지 않게).
         var temp = InTemp(full) && !File.Exists(full) ? full : WorkPath(Path.GetExtension(full));
-        bool ok = hwp.SaveAs(temp, fmt, "");
+        bool ok;
+        using (KeepPictureResolution()) ok = hwp.SaveAs(temp, fmt, "");
         if (!ok) throw new IOException($"저장하지 못했습니다({fmt}): {path}");
         if (format == HwpFormat.Pdf && !string.IsNullOrEmpty(password)) PdfLock.Protect(temp, password);
         if (temp == full) return;
@@ -137,6 +138,49 @@ public sealed class HwpSession : IDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             throw new IOException($"{Path.GetFileName(full)} 파일이 다른 프로그램(한글 등)에서 열려 있어 저장할 수 없습니다. 닫고 다시 실행하세요.", e);
+        }
+    }
+
+    /// <summary>
+    /// 한글 설정 "저장할 때 그림 해상도 줄이기"(HKCU\Software\HNC\Hwp\&lt;버전&gt;\Picture\SaveAs, ImageResizing=1, 기본 100dpi)가
+    /// 켜져 있으면 저장할 때마다 넣은 그림이 100dpi로 줄어 시험지 그림이 흐려진다(2026-12-04 실측: 1758px → 315px).
+    /// 한글은 저장할 때마다 이 값을 읽으므로, 우리 저장 동안만 끄고 원래 값으로 되돌린다(사용자가 직접 저장할 때는 그대로).
+    /// </summary>
+    public static IDisposable KeepPictureResolution()
+    {
+        var restore = new List<(string Key, object Value)>();
+        try
+        {
+            using var hwpKey = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\HNC\Hwp");
+            foreach (var version in hwpKey?.GetSubKeyNames() ?? [])
+            {
+                var path = $@"Software\HNC\Hwp\{version}\Picture\SaveAs";
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(path, writable: true);
+                if (key?.GetValue("ImageResizing") is int v && v != 0)
+                {
+                    key.SetValue("ImageResizing", 0, Microsoft.Win32.RegistryValueKind.DWord);
+                    restore.Add((path, v));
+                }
+            }
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+        return new Restore(restore);
+    }
+
+    sealed class Restore(List<(string Key, object Value)> items) : IDisposable
+    {
+        public void Dispose()
+        {
+            foreach (var (path, value) in items)
+            {
+                try
+                {
+                    using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(path, writable: true);
+                    key?.SetValue("ImageResizing", value, Microsoft.Win32.RegistryValueKind.DWord);
+                }
+                catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+            }
+            items.Clear();
         }
     }
 

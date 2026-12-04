@@ -625,10 +625,17 @@ public static class FormLearner
     /// <summary>색 글씨 "논술형 2문항(10점)" 같은 서술형 문항 수·배점 칸</summary>
     static readonly Regex EssayCountRx = new(@"(서술형|논술형)\s*\d*\s*문항\s*\(\s*\d*\s*점\s*\)", RegexOptions.Compiled);
 
+    /// <summary>"○○○○학년도 ○학기 ○차 정기시험/정기고사/지필고사"(지필평가는 아래 {{제목}} 규칙이 그대로 맡는다)</summary>
+    static readonly Regex TermTitleRx = new(@"\d{4}\s*학년도\s*\d\s*학기\s*\d\s*차\s*(정기시험|정기고사|지필고사)", RegexOptions.Compiled);
+
     static readonly (Regex Rx, string Token)[] TextTokens =
     [
         (new(@"\d{4}학년도\s*\d\s*학기\s*\d\s*차\s*지필평가"), "{{제목}}"),
         (new(@"\d{4}년\s*\d*\s*월\s*\d*\s*일\s*\d*\s*교시"), "{{일시}}"),
+        // "○○중학교  2학년  (  )반" 같은 이름 줄의 학년(견본 숫자가 검정 글씨로 들어 있다)
+        (new(@"\d\s*학년(?=\s*\(\s*\)\s*반)"), "{{학년숫자}}학년"),
+        // 꼬리말 "2학년 [과학] [쪽 중 쪽]"처럼 글 조각 하나가 학년뿐인 칸
+        (new(@"^\s*\d\s*학년(?=\s*$)"), "{{학년숫자}}학년"),
     ];
 
     /// <summary>
@@ -637,7 +644,7 @@ public static class FormLearner
     ///  - 글자 형식: "2025학년도 1학기 1차 지필평가" → {{제목}}, "2025년 4월 일 교시" → {{일시}}
     /// 바꾼 내용을 돌려준다(학습 결과에 알림).
     /// </summary>
-    static List<string> AutoTokens(XDocument baseSection, HeaderInfo info)
+    internal static List<string> AutoTokens(XDocument baseSection, HeaderInfo info)
     {
         var done = new List<string>();
         foreach (var p in baseSection.Descendants(Hp + "p"))
@@ -661,14 +668,26 @@ public static class FormLearner
                     else if (Regex.IsMatch(text, @"^\s*\[\s*\d*\s*쪽\s*$")) replaced = "[{{쪽수}}쪽";
                     else if (Regex.IsMatch(text, @"^\s*\d*\s*쪽\s*$") && before.TrimEnd().EndsWith('[')) replaced = "{{쪽수}}쪽";
                     else if (Subjects.Contains(compact)) replaced = compact.Length < text.Trim().Length ? "{{과목띄움}}" : "{{과목}}";
+                    // 학년: 제목 옆 "중[2]", 꼬리말 "[2학년] 과학"
+                    else if (Regex.IsMatch(text, @"^\s*\d\s*$") && before.TrimEnd().EndsWith('중')) replaced = "{{학년숫자}}";
+                    else if (Regex.Match(text, @"^\s*\d\s*학년(\s*)$") is { Success: true } g) replaced = "{{학년숫자}}학년" + g.Groups[1].Value;
                 }
                 if (replaced is not null)
                 {
                     done.Add($"\"{text.Trim()}\" → {replaced}");
                     t.Value = replaced;
+                    // 채울 칸 표시(색 글씨)는 양식에서만 쓰는 표시 — 채운 글은 검정으로 나오게 한다.
+                    run.SetAttributeValue("charPrIDRef", info.ColorVariant(Attr(run, "charPrIDRef"), "#000000"));
                 }
                 else if (t.Elements().Count() == 0)
                 {
+                    // "2026학년도 2학기 0차 정기시험": 학교 표현은 두고 숫자만 채울 칸으로
+                    if (TermTitleRx.Match(text) is { Success: true } tm)
+                    {
+                        var token = $"{{{{학년도}}}}학년도 {{{{학기}}}}학기 {{{{차수}}}}차 {tm.Groups[1].Value}";
+                        done.Add($"\"{tm.Value}\" → {token}");
+                        t.Value = text = text.Replace(tm.Value, token);
+                    }
                     foreach (var (rx, token) in TextTokens)
                         if (rx.Match(text) is { Success: true } m)
                         {

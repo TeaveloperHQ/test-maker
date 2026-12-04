@@ -35,6 +35,8 @@ public sealed class ExamInfo
             // 제목 상자처럼 글자 사이를 띄운 과목명(예: "과    학")
             ["과목띄움"] = string.Join("    ", Subject.Where(c => !char.IsWhiteSpace(c))),
             ["학년"] = Grade,
+            // 양식의 "중[1]", "[1]학년" 칸: "1"이든 "1학년"이든 숫자만
+            ["학년숫자"] = new string(Grade.Where(char.IsDigit).ToArray()) is { Length: > 0 } d ? d : Grade,
             ["학교"] = School,
             ["일시"] = Date,
             ["시간"] = DurationMinutes is int m ? $"{m}분" : "",
@@ -45,8 +47,29 @@ public sealed class ExamInfo
             ["서술형문항수"] = exam.Questions.Count(q => q.Type == QuestionType.Essay).ToString(),
             ["서술형배점"] = Format.Points(exam.Questions.Where(q => q.Type == QuestionType.Essay).Sum(q => q.TotalPoints)),
         };
+        var (year, term, round) = TermParts();
+        tokens["학년도"] = year;
+        tokens["학기"] = term;
+        tokens["차수"] = round;
         foreach (var (k, v) in Extra) tokens[k] = v;
         return tokens;
+    }
+
+    /// <summary>
+    /// 양식 제목 줄 "{{학년도}}학년도 {{학기}}학기 {{차수}}차 정기시험"용 숫자.
+    /// 제목(예: "2026학년도 2차고사")에서 찾고, 없으면 일시(예: "2026.12.16.")로 학년도·학기를 정한다(3~8월 1학기, 나머지 2학기; 1·2월은 전년도).
+    /// </summary>
+    public (string Year, string Term, string Round) TermParts()
+    {
+        var title = System.Text.RegularExpressions.Regex.Match(Title, @"(\d{4})\s*학년도");
+        var term = System.Text.RegularExpressions.Regex.Match(Title, @"(\d)\s*학기");
+        var round = System.Text.RegularExpressions.Regex.Match(Title, @"(\d)\s*차");
+        var date = System.Text.RegularExpressions.Regex.Match(Date, @"(\d{4})\D+(\d{1,2})");
+        int? month = date.Success ? int.Parse(date.Groups[2].Value) : null;
+        string year = title.Success ? title.Groups[1].Value
+            : date.Success ? (month <= 2 ? int.Parse(date.Groups[1].Value) - 1 : int.Parse(date.Groups[1].Value)).ToString() : "";
+        string t = term.Success ? term.Groups[1].Value : month is int m ? (m is >= 3 and <= 8 ? "1" : "2") : "";
+        return (year, t, round.Success ? round.Groups[1].Value : "");
     }
 }
 

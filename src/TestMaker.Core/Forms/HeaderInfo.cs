@@ -128,6 +128,24 @@ public sealed class HeaderInfo(XDocument doc)
         return id;
     }
 
+    readonly Dictionary<(int, string), int> colorVariants = [];
+
+    /// <summary>같은 글자 모양에 글자 색만 바꾼 글자 모양 id(예: 양식의 파란 "채울 칸"을 검정으로). 같으면 그대로.</summary>
+    public int ColorVariant(int charPrId, string color)
+    {
+        var src = CharPr(charPrId);
+        if (src is null || string.Equals((string?)src.Attribute("textColor"), color, StringComparison.OrdinalIgnoreCase)) return charPrId;
+        if (colorVariants.TryGetValue((charPrId, color), out var cached)) return cached;
+        var c = new XElement(src);
+        int id = NextId(CharProps, "charPr");
+        c.SetAttributeValue("id", id);
+        c.SetAttributeValue("textColor", color);
+        CharProps.Add(c);
+        CharProps.SetAttributeValue("itemCnt", CharProps.Elements(Hh + "charPr").Count());
+        colorVariants[(charPrId, color)] = id;
+        return id;
+    }
+
     /// <summary>번호(개요/문단번호)만 뗀 문단 모양 id. 번호가 없으면 그대로.</summary>
     public int Unnumbered(int paraPrId) => ParaVariant(paraPrId, unnumber: true, resetIndent: false, align: null);
 
