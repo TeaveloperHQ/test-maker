@@ -108,7 +108,9 @@ public sealed class HwpWriter(HwpSession session)
                 Equation(seg.Text, style.SizePt);
                 continue;
             }
-            CharShape(style.With(bold: style.Bold || seg.Bold, underline: style.Underline || seg.Underline));
+            var shape = style.With(bold: style.Bold || seg.Bold, underline: style.Underline || seg.Underline);
+            if (seg.Color is { } color) shape.Color = color;
+            CharShape(shape);
             var lines = seg.Text.Split('\n');
             for (int i = 0; i < lines.Length; i++)
             {

@@ -27,6 +27,18 @@ public sealed class InlineMarkupTests
     }
 
     [Fact]
+    public void Color_markup_colors_its_segments_and_other_brackets_stay_text()
+    {
+        var s = InlineMarkup.Parse("[색=#c00000]**[메모]**[/색] [ 보기 ]");
+        Assert.Equal(
+        [
+            new Segment(SegmentKind.Text, "[메모]", Bold: true, Color: "#C00000"),
+            new Segment(SegmentKind.Text, " [ 보기 ]"),
+        ], s);
+        Assert.Equal("[메모] [ 보기 ]", InlineMarkup.ToPlain("[색=#C00000]**[메모]**[/색] [ 보기 ]"));
+    }
+
+    [Fact]
     public void Escapes_produce_literal_characters()
     {
         var s = InlineMarkup.Parse(@"가격 \$5, 별표 \*\*, 밑줄 \_\_");

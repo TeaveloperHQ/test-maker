@@ -5,27 +5,32 @@ namespace TestMaker.Core.Text;
 public enum SegmentKind { Text, Equation }
 
 /// <summary>한 덩어리의 글 또는 수식. 수식이면 Text가 한글 수식 스크립트다.</summary>
-public sealed record Segment(SegmentKind Kind, string Text, bool Bold = false, bool Underline = false);
+public sealed record Segment(SegmentKind Kind, string Text, bool Bold = false, bool Underline = false, string? Color = null);
 
 /// <summary>
 /// 문항 글에 쓰는 가벼운 표기법.
 ///   $x^2 over 2$  → 한글 수식 (한글 수식 편집기 스크립트 문법)
 ///   **굵게**      → 굵게
 ///   __밑줄__      → 밑줄 (예: 밑줄 친 __㉠__)
+///   [색=#C00000]…[/색] → 글자색 (예: 교사용 메모를 눈에 띄게)
 ///   \$ \* \_ \\   → 글자 그대로
 /// </summary>
 public static class InlineMarkup
 {
+    static readonly System.Text.RegularExpressions.Regex ColorOpen = new(@"\G\[색=(#[0-9A-Fa-f]{6})\]");
+    const string ColorClose = "[/색]";
+
     public static IReadOnlyList<Segment> Parse(string source)
     {
         var result = new List<Segment>();
         var sb = new StringBuilder();
         bool bold = false, underline = false;
+        string? color = null;
 
         void Flush()
         {
             if (sb.Length == 0) return;
-            result.Add(new Segment(SegmentKind.Text, sb.ToString(), bold, underline));
+            result.Add(new Segment(SegmentKind.Text, sb.ToString(), bold, underline, color));
             sb.Clear();
         }
 
@@ -36,12 +41,20 @@ public static class InlineMarkup
             {
                 sb.Append(source[++i]);
             }
+            else if (c == '[' && ColorOpen.Match(source, i) is { Success: true } open)
+            {
+                Flush(); color = open.Groups[1].Value.ToUpperInvariant(); i += open.Length - 1;
+            }
+            else if (c == '[' && string.CompareOrdinal(source, i, ColorClose, 0, ColorClose.Length) == 0)
+            {
+                Flush(); color = null; i += ColorClose.Length - 1;
+            }
             else if (c == '$')
             {
                 int end = FindUnescaped(source, '$', i + 1);
                 if (end < 0) throw new FormatException($"닫히지 않은 수식 표기($): \"{source}\"");
                 Flush();
-                result.Add(new Segment(SegmentKind.Equation, source[(i + 1)..end].Trim(), bold, underline));
+                result.Add(new Segment(SegmentKind.Equation, source[(i + 1)..end].Trim(), bold, underline, color));
                 i = end;
             }
             else if (c == '*' && At(source, i + 1, '*'))

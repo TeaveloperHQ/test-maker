@@ -387,6 +387,7 @@ public sealed class FormAssembler
         foreach (var seg in InlineMarkup.Parse(markup))
         {
             int cp = header.CharVariant(charPr, seg.Bold, seg.Underline);
+            if (seg.Color is { } color) cp = header.ColorVariant(cp, color);
             if (seg.Kind == SegmentKind.Equation)
             {
                 var key = $"#EQ{placeholders.Count + 1:D3}#";

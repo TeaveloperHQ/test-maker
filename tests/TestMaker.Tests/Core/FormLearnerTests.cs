@@ -180,6 +180,28 @@ public sealed class FormLearnerTests : IDisposable
         Assert.Equal(["∘", "∘", "", "", "∘", "∘"], lines.Select(t => t.Trim()));
     }
 
+    /// <summary>[색=…] 표기(교사용 메모)는 그 글자만 색을 바꾼 글자 모양으로.</summary>
+    [Fact]
+    public void Color_markup_becomes_colored_char_shape()
+    {
+        var formDir = Path.Combine(AppContext.BaseDirectory, "forms", "default");
+        var form = Serialization(formDir);
+        var exam = new Exam
+        {
+            Info = new ExamInfo { Title = "시험", Subject = "과학" },
+            Questions = [new Question { Stem = "[색=#D00000]**[메모]**[/색] 옳은 것은?", Points = 4, Choices = ["가", "나", "다", "라", "마"], Answer = [1] }],
+        };
+        var output = Path.Combine(dir, "color.hwpx");
+        FormAssembler.Assemble(exam, form, formDir, null, output, original: false);
+
+        var header = new HeaderInfo(Hx.Load(output, Hx.HeaderPart));
+        var runs = Hx.Load(output, Hx.SectionPart).Descendants(Hp + "run").ToList();
+        string? Color(string text) => runs.Where(r => string.Concat(r.Elements(Hp + "t").Select(t => t.Value)).Contains(text))
+            .Select(r => (string?)header.CharPr(int.Parse((string)r.Attribute("charPrIDRef")!))!.Attribute("textColor")).FirstOrDefault();
+        Assert.Equal("#D00000", Color("[메모]"));
+        Assert.Equal("#000000", Color("옳은 것은?"));
+    }
+
     static ExamForm Serialization(string formDir) =>
         TestMaker.Core.Serialization.JsonStore.Load<ExamForm>(Path.Combine(formDir, ExamForm.FileName));
 
