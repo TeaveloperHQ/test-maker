@@ -73,6 +73,15 @@ public sealed class InlineMarkupTests
         else Assert.Equal([glued], found);
     }
 
+    /// <summary>범위 표시는 특수문자 ∼(사용자 규칙). 수식 안의 ~는 한글 수식의 띄어쓰기라 괜찮다.</summary>
+    [Theory]
+    [InlineData("(가)~(다)의 크기", true)]
+    [InlineData("(가)∼(다)의 크기", false)]
+    [InlineData("$a~b$ 사이", false)]
+    [InlineData("$a~b$ 와 1~2", true)]
+    public void Finds_ascii_tilde_outside_equations(string source, bool expected) =>
+        Assert.Equal(expected, InlineMarkup.HasAsciiTilde(source));
+
     [Theory]
     [InlineData("부피의 $1 over 4$만", "부피의 1/4만")]
     [InlineData("${3} over {4} F$", "3/4 F")]

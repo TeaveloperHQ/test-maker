@@ -99,6 +99,13 @@ public static class InlineMarkup
         static bool IsGlue(char c) => c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9');
     }
 
+    /// <summary>
+    /// 수식 밖 글에 키보드 물결표 '~'가 있는지. 시험지의 범위 표시는 한글 특수문자 '∼'(U+223C)로 쓴다(사용자 규칙).
+    /// 수식 안의 '~'는 한글 수식의 띄어쓰기라 제외한다.
+    /// </summary>
+    public static bool HasAsciiTilde(string source) =>
+        source.Contains('~') && Parse(source).Any(s => s.Kind == SegmentKind.Text && s.Text.Contains('~'));
+
     /// <summary>표기를 걷어 내고 수식은 읽을 수 있는 글로 바꾼 글(미리보기용). 예: "부피의 ${1} over {4}$" → "부피의 1/4".</summary>
     public static string ToPlain(string source)
     {

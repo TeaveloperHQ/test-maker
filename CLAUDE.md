@@ -28,6 +28,7 @@ Exam-paper generator for Korean teachers. Goal: every school's 시험지 양식 
   - 문항함 (user decision 2026-10-21): `Core/Bank/QuestionBank` — one folder per question under `시험용`/`예상문제` (`item.json` = BankItem + copied figure), no index file (folder is truth). ④ is filled automatically from ③'s checked results ("바로 만들면 그대로"); bank items are added via BankWindow; `QuestionBank.Absolutize` makes figure paths absolute so mixed sources render together. `AuthoringJob.Archived` prevents double-archiving.
   - Inline markup also has `[색=#RRGGBB]…[/색]` (text color; FormAssembler → `HeaderInfo.ColorVariant`, HwpWriter → CharShape color). Used for the teacher-copy memos of 예상문제 (user, 2026-12-04: memos must stand out).
   - Equations: Claude must brace fractions and write whole expressions as one `$…$`; `InlineMarkup.GluedEquations` (ExamValidator warning, incl. explanations) feeds the fix loop; previews use `InlineMarkup.ToPlain`.
+  - Range tilde (user, 2026-12-07): document text uses the special char `∼` (U+223C), never keyboard `~` (looks wrong in 한글). Prompt rule + `InlineMarkup.HasAsciiTilde` ExamValidator warning (fix loop); `~` inside `$…$` is the 한글 equation space and is fine.
   - `testmaker author <jobDir> <files…> [-n] [--keep] [--style]` runs the whole pipeline headless.
 
 ## School conventions learned so far (the user's own school; sample paths are in local memory, never in the repo)

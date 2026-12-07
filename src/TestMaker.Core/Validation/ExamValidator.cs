@@ -42,6 +42,8 @@ public static class ExamValidator
                     InlineMarkup.Parse(text);
                     foreach (var eq in InlineMarkup.GluedEquations(text))
                         Warn($"수식 ${eq}$ 앞뒤에 글자가 붙어 있습니다. 변수·숫자가 섞인 식은 식 전체를 하나의 수식으로 쓰세요(예: $W - {{F}} over {{2}} = 9$).");
+                    if (InlineMarkup.HasAsciiTilde(text))
+                        Warn($"키보드 물결표 '~'가 있습니다. 범위 표시는 특수문자 '∼'로 쓰세요(예: (가)∼(다), 음력 7∼8일): {Clip(text)}");
                 }
                 catch (FormatException e) { Err(e.Message); }
             }
@@ -71,6 +73,13 @@ public static class ExamValidator
             issues.Add(new(Severity.Warning, null, $"총점이 {Format.Points(exam.TotalPoints)}점입니다({Format.Points(total)}점이 아님)."));
 
         return issues;
+    }
+
+    static string Clip(string s)
+    {
+        int i = s.IndexOf('~');
+        int a = Math.Max(0, i - 12), b = Math.Min(s.Length, i + 13);
+        return (a > 0 ? "…" : "") + s[a..b] + (b < s.Length ? "…" : "");
     }
 
     static IEnumerable<string> AllText(Question q)
