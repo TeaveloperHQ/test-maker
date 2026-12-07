@@ -8,9 +8,16 @@ public partial class PasswordWindow : Window
 {
     public string Password => First.Password;
 
-    public PasswordWindow()
+    /// <param name="practice">예상문제: 시험과 연결된 메모가 든 교사용(원안지)에만 암호를 건다.</param>
+    public PasswordWindow(bool practice = false)
     {
         InitializeComponent();
+        if (practice)
+        {
+            Title = "예상문제 교사용 암호";
+            Heading.Text = "🔒 교사용(원안지)에 걸 암호";
+            Note.Text = "예상문제 교사용(원안지, 한글과 PDF)은 이 암호로만 열립니다. 학생에게 나눠 줄 학생용·정답지는 암호 없이 만듭니다. 암호는 어디에도 저장하지 않으니 꼭 기억하세요.";
+        }
         Loaded += (_, _) => First.Focus();
     }
 

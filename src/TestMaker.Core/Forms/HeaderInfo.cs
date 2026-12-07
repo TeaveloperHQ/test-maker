@@ -186,6 +186,42 @@ public sealed class HeaderInfo(XDocument doc)
     readonly Dictionary<(int, bool, bool, string?), int> paraVariants = [];
 
     /// <summary>
+    /// 문항이 단·쪽 경계에서 잘리지 않게 하는 문단 모양: '다음 문단과 함께'(keepWithNext), '문단 보호'(keepLines).
+    /// 이미 그 값이면 원래 id.
+    /// </summary>
+    public int KeepVariant(int paraPrId, bool withNext)
+    {
+        var src = ParaPr(paraPrId);
+        if (src is null) return paraPrId;
+        string next = withNext ? "1" : "0";
+        var bs = src.Element(Hh + "breakSetting");
+        if (bs is not null && (string?)bs.Attribute("keepWithNext") == next && (string?)bs.Attribute("keepLines") == "1") return paraPrId;
+        if (keepVariants.TryGetValue((paraPrId, withNext), out var cached)) return cached;
+
+        var p = new XElement(src);
+        int id = NextId(ParaProps, "paraPr");
+        p.SetAttributeValue("id", id);
+        var b = p.Element(Hh + "breakSetting");
+        if (b is null)
+        {
+            b = new XElement(Hh + "breakSetting",
+                new XAttribute("breakLatinWord", "KEEP_WORD"), new XAttribute("breakNonLatinWord", "KEEP_WORD"),
+                new XAttribute("widowOrphan", "0"), new XAttribute("keepWithNext", "0"), new XAttribute("keepLines", "0"),
+                new XAttribute("pageBreakBefore", "0"), new XAttribute("lineWrap", "BREAK"));
+            (p.Element(Hh + "heading") ?? p.Element(Hh + "align"))?.AddAfterSelf(b);
+            if (b.Parent is null) p.AddFirst(b);
+        }
+        b.SetAttributeValue("keepWithNext", next);
+        b.SetAttributeValue("keepLines", "1");
+        ParaProps.Add(p);
+        ParaProps.SetAttributeValue("itemCnt", ParaProps.Elements(Hh + "paraPr").Count());
+        keepVariants[(paraPrId, withNext)] = id;
+        return id;
+    }
+
+    readonly Dictionary<(int, bool), int> keepVariants = [];
+
+    /// <summary>
     /// 번호 붙는 문단(내어쓰기로 번호 자리를 만든 문단) 아래에 이어 쓰는 문단 모양: 첫 줄 들여쓰기를 없애고,
     /// 왼쪽 여백을 그 문단의 내어쓰기만큼 주어 번호 뒤 글자 위치에 맞춘다.
     /// </summary>

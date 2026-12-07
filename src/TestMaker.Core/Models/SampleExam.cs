@@ -71,7 +71,7 @@ public static class SampleExam
                 Points = 6,
                 AnswerLines = 4,
                 AnswerText = "온도가 높아지면 기체 입자의 운동이 활발해져 바퀴 안쪽 벽에 충돌하는 횟수와 세기가 커지므로 압력이 커지기 때문이다.",
-                Explanation = "채점 기준: 입자 운동이 활발해짐(3점), 압력 증가(3점).",
+                Explanation = "[채점 기준] 입자 운동이 활발해짐 3점 + 압력 증가 3점 = 6점",
             },
         ],
     };

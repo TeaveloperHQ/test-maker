@@ -57,6 +57,8 @@ public static class ExamValidator
                 if (q.Choices.Distinct().Count() != q.Choices.Count) Warn("같은 내용의 선택지가 있습니다.");
                 if (q.Choices.Any(c => c.TrimStart().Length > 0 && c.TrimStart()[0] is >= '①' and <= '⑳'))
                     Warn("선택지에 ①② 기호가 들어 있습니다. 기호는 자동으로 붙습니다.");
+                if (!SchoolRules.ComboOrderOk(q.Choices))
+                    Warn($"ㄱㄴㄷ 조합 선택지 순서가 학교 규칙과 다릅니다({string.Join(" / ", q.Choices)}). 고른 개수가 적은 것부터, 개수가 같으면 ㄱ→ㄴ→ㄷ 순으로 놓으세요(예: ㄱ / ㄷ / ㄱ, ㄴ / ㄴ, ㄷ / ㄱ, ㄴ, ㄷ). 정답 번호를 지켜야 하면 선택지 순서 대신 <보기> 문장을 바꾸세요.");
             }
             else
             {
@@ -64,6 +66,7 @@ public static class ExamValidator
                 bool hasAnswer = !string.IsNullOrWhiteSpace(q.AnswerText)
                     || (q.SubQuestions.Count > 0 && q.SubQuestions.All(s => !string.IsNullOrWhiteSpace(s.AnswerText)));
                 if (!hasAnswer) Warn("모범 답안이 없습니다.");
+                if (q.Explanation is { } ex && SchoolRules.RubricProblem(ex, q.TotalPoints) is { } rubric) Warn(rubric);
             }
 
             if (q.Image is { } img && string.IsNullOrWhiteSpace(img.Path)) Err("그림 경로가 비어 있습니다.");

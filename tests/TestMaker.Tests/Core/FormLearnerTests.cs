@@ -202,6 +202,40 @@ public sealed class FormLearnerTests : IDisposable
         Assert.Equal("#000000", Color("옳은 것은?"));
     }
 
+    /// <summary>한 문항의 문단은 마지막 문단 말고 모두 '다음 문단과 함께'(단·쪽에서 문항이 잘리지 않게), 문항 사이 빈 줄은 묶지 않는다.</summary>
+    [Fact]
+    public void Question_paragraphs_are_kept_together()
+    {
+        var formDir = Path.Combine(AppContext.BaseDirectory, "forms", "default");
+        var form = Serialization(formDir);
+        var exam = new Exam
+        {
+            Info = new ExamInfo { Title = "시험", Subject = "과학" },
+            Questions =
+            [
+                new Question { Stem = "옳은 것은?", Points = 4, Box = new BoxContent { Lines = ["가", "나", "다"] },
+                    Choices = ["ㄱ", "ㄴ", "ㄱ, ㄴ", "ㄴ, ㄷ", "ㄱ, ㄴ, ㄷ"], Answer = [1] },
+                new Question { Stem = "둘째 문항?", Points = 4, Choices = ["가가가가가가가가가가가가가가", "나", "다", "라", "마"], Answer = [2] },
+            ],
+        };
+        var output = Path.Combine(dir, "keep.hwpx");
+        FormAssembler.Assemble(exam, form, formDir, null, output, original: false);
+
+        var header = new HeaderInfo(Hx.Load(output, Hx.HeaderPart));
+        var paras = Hx.Load(output, Hx.SectionPart).Root!.Elements(Hp + "p").ToList();
+        string Keep(System.Xml.Linq.XElement p) =>
+            (string?)header.ParaPr(Hx.Attr(p, "paraPrIDRef"))!.Element(Hx.Hh + "breakSetting")!.Attribute("keepWithNext") ?? "";
+        int first = paras.FindIndex(p => Hx.Text(p).Contains("옳은 것은?"));
+        int second = paras.FindIndex(p => Hx.Text(p).Contains("둘째 문항?"));
+        Assert.True(first >= 0 && second > first);
+        var q1 = paras[first..second].Select(Keep).ToList();
+        int lastOfQ1 = q1.FindLastIndex(k => k == "1") + 1;       // 1번의 마지막 문단(선택지)
+        Assert.All(q1[..lastOfQ1], k => Assert.Equal("1", k));
+        Assert.All(q1[lastOfQ1..], k => Assert.Equal("0", k));   // 마지막 선택지와 문항 사이 빈 줄
+        Assert.True(lastOfQ1 >= 3);                              // 발문·<보기>·선택지가 함께
+        Assert.Equal("1", Keep(paras[second]));
+    }
+
     static ExamForm Serialization(string formDir) =>
         TestMaker.Core.Serialization.JsonStore.Load<ExamForm>(Path.Combine(formDir, ExamForm.FileName));
 

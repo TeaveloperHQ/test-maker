@@ -22,13 +22,15 @@ const string Usage = """
           학교 문서에서 양식을 학습한다. 첫 파일(보통 학교 양식 파일)에서 스타일·번호·상자 견본을,
           --also로 준 실제 시험지에서 문항 간격 같은 실제 사용 방식을 배운다. 원본 파일은 바꾸지 않는다.
 
-      render <시험.json> [-t 양식폴더] [-o 출력.hwp|.hwpx] [--pdf] [--student-only] [--answers] [--split-answers] [--show] [--password 암호]
+      render <시험.json> [-t 양식폴더] [-o 출력.hwp|.hwpx] [--pdf] [--student-only] [--answers] [--split-answers] [--show] [--password 암호] [--original-password 암호]
           시험지를 만든다. 학생용과 원안지(정답 형광펜)를 함께 만든다.
           -t가 없으면 내장 기본 양식(forms/default).
           --pdf           같은 이름의 PDF도 저장
           --student-only  원안지는 만들지 않음
           --answers       정답 및 해설 파일(…_정답.hwp)도 저장
           --show          한글 창을 보이게 (확인용)
+          --password 암호           모든 파일(학생용·원안지·정답지, PDF 포함)에 여는 암호
+          --original-password 암호  원안지(교사용)에만 여는 암호 — 예상문제 교사용 메모를 잠글 때
 
       author <작업폴더> <자료 …> [-n 변형수] [--keep] [--style 방식] [--request 요청] [-t 양식폴더]
           자료(그림·PDF·한글 파일)에서 문항을 찾아 변형 문항을 만들고 시험지를 출력한다(Claude Code 필요).
@@ -96,9 +98,11 @@ static int Check(string path)
 
 static int Render(string path, string[] rest)
 {
-    var opts = Options.Parse(rest, valued: ["-t", "-o", "--password"], flags: ["--pdf", "--answers", "--split-answers", "--show", "--student-only"]);
+    var opts = Options.Parse(rest, valued: ["-t", "-o", "--password", "--original-password"], flags: ["--pdf", "--answers", "--split-answers", "--show", "--student-only"]);
     var password = opts.Value("--password");
-    if (password is not null && password.Length < HwpSession.MinPasswordLength)
+    // --original-password: 원안지(교사용)만 잠근다(예상문제 교사용 메모용). 학생용·정답지는 그대로.
+    var originalPassword = opts.Value("--original-password");
+    if (new[] { password, originalPassword }.Any(p => p is not null && p.Length < HwpSession.MinPasswordLength))
     {
         Console.Error.WriteLine($"암호는 {HwpSession.MinPasswordLength}자 이상이어야 합니다.");
         return 1;
@@ -117,7 +121,7 @@ static int Render(string path, string[] rest)
         return 1;
     }
 
-    var files = FormRendering.Render(exam, formDir, examDir, output, original: !opts.Has("--student-only"), pdf: opts.Has("--pdf"), visible: opts.Has("--show"), password: password);
+    var files = FormRendering.Render(exam, formDir, examDir, output, original: !opts.Has("--student-only"), pdf: opts.Has("--pdf"), visible: opts.Has("--show"), password: password, originalPassword: originalPassword);
     foreach (var f in files) Console.WriteLine($"{f.Path} ({f.Pages}쪽)");
 
     // --answers: 정답표+해설 한 파일(교사용). --split-answers: 정답지(칸표)와 해설지(문항별 정답·해설)를 따로.
@@ -137,6 +141,7 @@ static int Render(string path, string[] rest)
         }
     }
     if (password is not null) Console.WriteLine("모든 파일에 여는 암호를 걸었습니다.");
+    else if (originalPassword is not null) Console.WriteLine("원안지(교사용)에만 여는 암호를 걸었습니다.");
     return 0;
 }
 

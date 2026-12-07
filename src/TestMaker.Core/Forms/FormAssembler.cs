@@ -115,6 +115,7 @@ public sealed class FormAssembler
             var q = exam.Questions[i];
             bool essay = q.Type == QuestionType.Essay;
             if (i > 0) for (int s = 0; s < form.SpacerLines; s++) list.Add(Empty(form.Spacer));
+            int start = list.Count;
             if (essay && essayNo == 0 && form.Essay?.HasHeader == true && boxes.Element("essayHeader")?.Element(Hp + "p") is { } head)
             {
                 var h = new XElement(head);
@@ -158,10 +159,26 @@ public sealed class FormAssembler
                 // 단답형: 선택형 번호에 이어 쓰고, 답 줄만 둔다.
                 case QuestionType.ShortAnswer: list.AddRange(AnswerLines(q)); break;
             }
+            KeepTogether(list, start);
         }
         // 꼬리(확인 사항 상자 등)와 마지막 문항 사이도 문항 간격만큼 띄운다.
         for (int s = 0; s < form.SpacerLines && list.Count > 0; s++) list.Add(Empty(form.Spacer));
         return list;
+    }
+
+    /// <summary>
+    /// 한 문항(묶음 머리·논술형 구역 머리부터 마지막 선택지·답 줄까지)이 단·쪽 경계에서 갈라지지 않게,
+    /// 마지막 문단 말고는 '다음 문단과 함께', 모두 '문단 보호'로 둔다. 단보다 긴 문항은 한글이 알아서 나눈다.
+    /// (선생님 요청 2026-12-07: 예상문제·시험지에서 문항이 잘려 손으로 고쳤던 것)
+    /// </summary>
+    void KeepTogether(List<XElement> list, int start)
+    {
+        for (int j = start; j < list.Count; j++)
+        {
+            var p = list[j];
+            if (p.Name != Hp + "p") continue;
+            p.SetAttributeValue("paraPrIDRef", header.KeepVariant(Attr(p, "paraPrIDRef"), withNext: j < list.Count - 1));
+        }
     }
 
     /// <summary>발문 끝 배점. 소문항이 있으면 "[총 n점]".</summary>
