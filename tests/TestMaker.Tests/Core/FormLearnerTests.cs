@@ -236,6 +236,37 @@ public sealed class FormLearnerTests : IDisposable
         Assert.Equal("1", Keep(paras[second]));
     }
 
+    /// <summary>
+    /// &lt;보기&gt; 줄(ㄱ.)과 자동번호 선택지(①)가 같은 번호 목록이면 한글이 선택지를 ②부터 센다(예상문제 113번).
+    /// 그런 문항의 5행 선택지는 번호를 떼고 ①…을 직접 적어야 한다. &lt;보기&gt;가 없는 문항은 자동번호 그대로.
+    /// </summary>
+    [Fact]
+    public void Long_choices_after_view_box_are_typed_not_auto_numbered()
+    {
+        var formDir = Path.Combine(AppContext.BaseDirectory, "forms", "default");
+        var form = Serialization(formDir);
+        string[] longChoices = [.. Enumerable.Range(1, 5).Select(i => $"{i}번째 선택지는 한 줄 칸에 다 들어가지 않을 만큼 아주 길게 씁니다")];
+        var exam = new Exam
+        {
+            Info = new ExamInfo { Title = "시험", Subject = "과학" },
+            Questions =
+            [
+                new Question { Stem = "보기 있는 문항?", Points = 4, Box = new BoxContent { Lines = ["가", "나", "다"] }, Choices = [.. longChoices], Answer = [4] },
+                new Question { Stem = "보기 없는 문항?", Points = 4, Choices = [.. longChoices], Answer = [2] },
+            ],
+        };
+        var output = Path.Combine(dir, "typed.hwpx");
+        FormAssembler.Assemble(exam, form, formDir, null, output, original: false);
+
+        var header = new HeaderInfo(Hx.Load(output, Hx.HeaderPart));
+        var paras = Hx.Load(output, Hx.SectionPart).Root!.Elements(Hp + "p").Where(p => Hx.Text(p).Contains("번째 선택지")).ToList();
+        Assert.Equal(10, paras.Count);
+        var withBox = paras.Take(5).ToList();
+        Assert.All(withBox, p => Assert.False(header.HeadingOf(Hx.Attr(p, "paraPrIDRef")).IsNumbered));
+        Assert.Equal(["①", "②", "③", "④", "⑤"], withBox.Select(p => Hx.Text(p).Trim()[..1]));
+        Assert.All(paras.Skip(5), p => Assert.True(header.HeadingOf(Hx.Attr(p, "paraPrIDRef")).IsNumbered));
+    }
+
     static ExamForm Serialization(string formDir) =>
         TestMaker.Core.Serialization.JsonStore.Load<ExamForm>(Path.Combine(formDir, ExamForm.FileName));
 

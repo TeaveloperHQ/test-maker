@@ -250,6 +250,19 @@ public sealed class FormAssembler
     IEnumerable<XElement> Choices(Question q)
     {
         var layout = ChooseLayout(q.Choices);
+        if (layout.Auto && BoxSharesChoiceNumbering(q, layout.Style))
+        {
+            // <보기> 줄(ㄱ.)이 선택지(①)와 같은 번호 목록의 아래 수준이면, 한글은 ㄱ.의 윗번호 ①을 이미 쓴 것으로 세어
+            // 자동번호 선택지가 ②부터 시작한다(2026-12 예상문제 113번, 학생들이 찾음). 번호를 떼고 ①…을 직접 적는다.
+            int pp = header.Unnumbered(layout.Style.ParaPr);
+            for (int i = 0; i < q.Choices.Count; i++)
+            {
+                var runs = new List<XElement> { Run(layout.Style.CharPr, [Format.ChoiceMark(i + 1) + " "]) };
+                runs.AddRange(Rich(q.Choices[i], layout.Style.CharPr));
+                yield return Hx.Para(layout.Style.StyleId, pp, Highlight(q, i, runs));
+            }
+            yield break;
+        }
         if (layout.Auto)
         {
             for (int i = 0; i < q.Choices.Count; i++)
@@ -286,6 +299,15 @@ public sealed class FormAssembler
             }
             yield return Para(layout.Style, runs);
         }
+    }
+
+    /// <summary>이 문항의 &lt;보기&gt; 줄 자동번호가 자동번호 선택지와 같은 번호 목록의 더 깊은 수준인지.</summary>
+    bool BoxSharesChoiceNumbering(Question q, RoleStyle choice)
+    {
+        if (q.Box is null || q.Box.Lines.Count == 0 || form.ViewBox is not { } box || !box.Line.AutoNumber) return false;
+        var c = header.HeadingOf(choice.ParaPr);
+        var b = header.HeadingOf(box.Line.ParaPr);
+        return c.IsNumbered && b.IsNumbered && c.NumberingId == b.NumberingId && b.Level > c.Level;
     }
 
     /// <summary>x 다음 탭 위치: 문단의 탭 정의, 그 뒤로는 문서 기본 탭 간격(단 왼쪽 끝 기준).</summary>

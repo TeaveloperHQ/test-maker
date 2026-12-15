@@ -45,6 +45,7 @@ Exam-paper generator for Korean teachers. Goal: every school's 시험지 양식 
 - Re-saving base.hwpx through 한글 may renumber header ids → never re-save the learned base.
 - Tab stops (`hh:tabItem pos`, `<hp:case>` = real HWPUNIT) are measured from the column's left edge, NOT the paragraph's left margin.
 - Numbered paragraphs: set numbering `paraHead autoIndent="0"` (as school forms do); then the number sits at the paragraph's left margin, a negative `intent` makes wrapped lines hang under the text. With autoIndent=1 the indent is applied twice.
+- Numbering lists count implicitly: if a deeper level (<보기> ㄱ. = level 2) appears before any item of a shallower level (choices ① = level 1) of the same list, 한글 counts the missing ① as used → auto choices start at ② (2026-12 예상문제 113번, found by students). `FormAssembler.BoxSharesChoiceNumbering` → such questions get unnumbered paras with typed ①…⑤ (same indents). Only hits <보기> questions whose choices are too long for the typed 1/2/3행 layouts.
 - Choice-layout fit: needed = (longest + "① " 1.5em + 1em gap) × em; slot = (column − choice left margin) / per-line.
 - Typed choice lines: tab count is computed per gap (slot targets vs. paraPr tab stops, then secPr `tabStopVal` default interval). Never copy the prototype's tab counts — schools tune them for 1-2 char choices.
 - Password-protected .hwp (FileHeader props bit1; school 원안지 often are): 한글 shows a password dialog that hangs a hidden instance. `HwpFileInfo` pre-checks; `Open` passes `suspendpassword:true`.
